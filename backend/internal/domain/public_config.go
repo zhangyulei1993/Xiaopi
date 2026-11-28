@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -27,6 +28,19 @@ type FeaturedChannel struct {
 	Longitude       float64 `json:"longitude"`
 	RadiusKm        float64 `json:"radiusKm"`
 	ShowInAreaEntry bool    `json:"showInAreaEntry,omitempty"`
+}
+
+// Decode each channel independently. encoding/json otherwise reuses elements
+// of a default-filled slice, retaining omitted optional fields (including a
+// false showInAreaEntry) from the channel previously occupying that position.
+func (channel *FeaturedChannel) UnmarshalJSON(data []byte) error {
+	type wireChannel FeaturedChannel
+	var decoded wireChannel
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*channel = FeaturedChannel(decoded)
+	return nil
 }
 
 // PagePresentation is intentionally small: it gives operations control over

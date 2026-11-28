@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createRequestMatch, matchesRequest, requestMatchSummary, type RequestMatchFilter } from "../../../miniapp/src/utils/request-matching"
 import { formatDoorplate } from '../../../miniapp/src/utils/doorplate'
 import { avatarUrl } from '../utils/assetUrl'
 import { defaultShareCard, defaultListingTitle, defaultPropertyDetail } from "../config/workspaceDefaults"
@@ -141,6 +142,14 @@ const canvasAreaFilter = ref('全部')
 const canvasChannelFilter = ref('')
 const canvasRentTypeFilter = ref('全部')
 const canvasBudgetFilter = ref('不限')
+const canvasRequestMatch = ref<RequestMatchFilter | null>(null)
+const matchCanvasRequest = (item: RentalRequest) => {
+  canvasPageFilterReset()
+  navigateCanvasPage('properties')
+  canvasRequestMatch.value = createRequestMatch(item, properties.value.find(property => property.id === item.propertyId))
+  canvasStatusFilter.value = 'available'
+}
+const showCanvasAvailable = () => { canvasPageFilterReset(); canvasStatusFilter.value = 'available' }
 const canvasStatusFilter = ref('all')
 const canvasFavoriteOnly = ref(false)
 const canvasPropertyFiltersOpen = ref(false)
@@ -768,6 +777,7 @@ const previewProperties = computed(() => {
   const query = canvasSearchQuery.value.trim().toLowerCase()
   const budget = canvasBudgetFilter.value
   return previewPropertyOptions.value.filter((item) => {
+    if (configAudience.value === 'operator' && canvasRequestMatch.value && !matchesRequest(item, canvasRequestMatch.value)) return false
     if (canvasStatusFilter.value !== 'all') {
       if (configAudience.value === 'customer' && item.status !== 'available') return false
       if (configAudience.value === 'operator') {
@@ -901,7 +911,12 @@ function isCanvasTabActive(key: string) {
 }
 function backCanvasPage() {
   const previous = canvasPageHistory.value.pop()
-  if (previous) { selectConfigPage(previous); return }
+  if (previous) {
+    const matching = previous === 'properties' ? canvasRequestMatch.value : null
+    selectConfigPage(previous)
+    if (matching) { canvasRequestMatch.value = matching; canvasStatusFilter.value = 'available' }
+    return
+  }
   selectConfigPage(configAudience.value === 'customer' ? 'properties' : 'me')
 }
 function switchCanvasIdentity(value: 'guest' | 'user' | 'admin') {
@@ -913,6 +928,7 @@ function switchCanvasIdentity(value: 'guest' | 'user' | 'admin') {
   selectConfigPage('home')
 }
 function canvasPageFilterReset() {
+  canvasRequestMatch.value = null
   canvasHomeBudget.value = '不限'
   canvasHomeKind.value = '全部'
   canvasSearchQuery.value = ''
@@ -1982,7 +1998,7 @@ function syncLocationFromChannel(_index?: number) {
 function moveCoverageItem(index: number, offset: -1 | 1) {
   moveItem(publicConfig.featuredChannels, index, offset)
   publicConfig.locations = publicConfig.featuredChannels.filter(channel => channel.showInAreaEntry).map(channel => ({ id: channel.id, label: channel.title, keyword: channel.community || channel.keyword }))
-  activeChannelIndex.value = Math.max(0, Math.min(activeChannelIndex.value, publicConfig.featuredChannels.length - 1))
+  activeChannelIndex.value = Math.max(0, Math.min(index + offset, publicConfig.featuredChannels.length - 1))
 }
 
 function selectChannelCommunity(item: ChannelConfig, index: number, community: string) {
@@ -2989,7 +3005,12 @@ function setPageCopy(field: string, value: string) {
                   <div v-else-if="canvasDataState === 'empty' && !previewPropertyEmpty" class="preview-empty"><b>当前没有可展示记录</b><small>清除筛选条件或稍后再试。</small></div>
                   <template v-else-if="configPage === 'properties'">
                     <div class="preview-search canvas-list-search"><span class="canvas-search-icon" aria-hidden="true">⌕</span><input v-model="canvasSearchQuery" :placeholder="publicConfig.pagePresentations.properties.searchPlaceholder || '搜索小区、位置或户型'"><button v-if="canvasSearchQuery" type="button" @click="canvasSearchQuery = ''">×</button></div>
-                    <template v-if="configAudience === 'operator'"><button class="canvas-admin-add" @click="startCanvasPropertyEdit()">＋ 录入新房源 <small>保存为草稿后继续完善</small></button><strong class="canvas-admin-filter-label">状态</strong><div class="preview-filter canvas-filter-row"><button v-for="status in canvasAdminPropertyFilters" :key="status.key" type="button" :class="{ active: canvasStatusFilter === status.key }" @click="canvasStatusFilter = status.key">{{ status.label }}</button></div><strong class="canvas-admin-filter-label">地区</strong><div class="preview-filter canvas-filter-row"><button v-for="area in ['全部', ...areaEntryChannels.map(item => item.title)]" :key="area" :class="{ active: canvasAreaFilter === area }" @click="canvasAreaFilter = area">{{ area }}</button></div><details class="canvas-admin-more">
+                    <section v-if="configAudience === 'operator' && canvasRequestMatch" class="canvas-request-match">
+                      <strong>客户条件匹配 · {{ previewProperties.length }} 套</strong><p>{{ requestMatchSummary(canvasRequestMatch) }}</p>
+                      <details><summary>调整条件</summary><label>地区 / 小区<input v-model="canvasRequestMatch.location" placeholder="不限"></label><label>户型<input v-model="canvasRequestMatch.layout" placeholder="如：2室1厅"></label><label>最低月租<input v-model.number="canvasRequestMatch.budgetMin" type="number" min="0"></label><label>最高月租（0为不限）<input v-model.number="canvasRequestMatch.budgetMax" type="number" min="0"></label></details>
+                      <button @click="showCanvasAvailable">查看全部可租房源</button>
+                    </section>
+                    <template v-if="configAudience === 'operator' && !canvasRequestMatch"><button class="canvas-admin-add" @click="startCanvasPropertyEdit()">＋ 录入新房源 <small>保存为草稿后继续完善</small></button><strong class="canvas-admin-filter-label">状态</strong><div class="preview-filter canvas-filter-row"><button v-for="status in canvasAdminPropertyFilters" :key="status.key" type="button" :class="{ active: canvasStatusFilter === status.key }" @click="canvasStatusFilter = status.key">{{ status.label }}</button></div><strong class="canvas-admin-filter-label">地区</strong><div class="preview-filter canvas-filter-row"><button v-for="area in ['全部', ...areaEntryChannels.map(item => item.title)]" :key="area" :class="{ active: canvasAreaFilter === area }" @click="canvasAreaFilter = area">{{ area }}</button></div><details class="canvas-admin-more">
                       <summary>☷ 更多筛选 <small>预算{{ canvasBudgetFilter }} · 住法{{ canvasRentTypeFilter === '全部' ? '不限' : canvasRentTypeFilter }}</small></summary>
                       <strong class="canvas-admin-filter-label">月租预算</strong>
                       <div class="preview-filter canvas-filter-row"><button v-for="budget in ['不限', '≤1500', '1500–2500', '2500–3500', '≥3500']" :key="budget" :class="{ active: canvasBudgetFilter === budget }" @click="canvasBudgetFilter = budget">{{ budget === '不限' ? '不限价格' : budget }}</button></div>
@@ -3005,7 +3026,8 @@ function setPageCopy(field: string, value: string) {
                     <div v-else class="preview-property-flow">
                       <article v-for="item in previewProperties" :key="item.id" class="preview-property-card canvas-admin-listing" @click="openPreviewProperty(item)"><div class="preview-card-cover" :class="{ 'preview-cover-placeholder': !item.media?.length }" :style="previewCoverStyle(item)"><template v-if="!item.media?.length"><img class="canvas-property-placeholder" :src="propertyPlaceholderIcon" alt=""><small class="preview-placeholder-label">{{ canvasPageCopy("暂无实拍图") }}</small></template><em>{{ previewStatusLabel(item.status) }}</em></div><section><b>{{ previewListingTitle(item) }}</b><small v-if="configAudience === 'operator' && publicConfig.listingTitle.adminEnabledFields.includes('unit') && (item.buildingNo || item.unitNo || item.roomNo || item.roomSequence)" class="preview-operator-doorplate">门牌 · {{ previewDoorplate(item) }}</small><div class="preview-tag-stack" :class="`preview-tag-layout-${publicConfig.listingTitle.listTagLayout}`"><template v-if="publicConfig.listingTitle.listTagLayout === 'grouped'"><small v-if="previewTagGroups(item).primary.length" class="preview-tag-row primary"><i v-for="tag in previewTagGroups(item).primary" :key="tag">{{ tag }}</i></small><small v-if="previewTagGroups(item).secondary.length" class="preview-tag-row secondary"><i v-for="tag in previewTagGroups(item).secondary" :key="tag">{{ tag }}</i></small></template><small v-else-if="previewTagGroups(item).all.length" class="preview-tag-row all"><i v-for="tag in previewTagGroups(item).all" :key="tag">{{ tag }}</i></small></div><strong>¥ {{ item.rentMonthly }}<em>/月</em></strong></section><footer class="canvas-admin-list-actions"><button @click.stop="startCanvasPropertyEdit(item)">编辑</button><button v-for="action in ['已租', '下架', '复制', '删除']" :key="action" @click.stop="submitCanvasPreview">{{ action }}</button></footer></article>
                     </div>
-                    <div v-if="!previewProperties.length || previewPropertyEmpty" class="canvas-properties-empty"><span class="canvas-properties-empty-icon">⌕</span><strong>{{ canvasPropertyEmptyTitle }}</strong><small>{{ configAudience === 'operator' ? canvasPageCopy('调整地区、预算或关键词，继续查看房源。') : (canvasFavoriteOnly || previewFavoritesEmpty) ? canvasPageCopy('先浏览房源并点亮爱心，关注的房源会集中保存在这里。') : canvasPageCopy('可以调整筛选条件，或告诉小皮你的预算和入住要求。') }}</small><button type="button" @click="previewFavoritesEmpty ? locatePageEditor('page-copy') : configAudience === 'operator' ? canvasPageFilterReset() : handleCanvasPropertyEmptyAction()">{{ configAudience === 'operator' ? canvasPageCopy('重置筛选') : canvasPropertyEmptyAction }}</button><a v-if="(canvasHasPropertyFilters || pageEditorSection === 'properties-empty') && configAudience === 'customer' && !canvasFavoriteOnly" href="#" @click.prevent="canvasPageFilterReset">{{ canvasPageCopy('清除筛选条件') }}</a></div>
+                    <div v-if="configAudience === 'operator' && canvasRequestMatch && !previewProperties.length" class="canvas-properties-empty"><strong>暂无符合客户条件的可租房源</strong><small>已保留客户条件，可手动调整后继续查找。</small><button @click="showCanvasAvailable">查看全部可租房源</button></div>
+                    <div v-else-if="!previewProperties.length || previewPropertyEmpty" class="canvas-properties-empty"><span class="canvas-properties-empty-icon">⌕</span><strong>{{ canvasPropertyEmptyTitle }}</strong><small>{{ configAudience === 'operator' ? canvasPageCopy('调整地区、预算或关键词，继续查看房源。') : (canvasFavoriteOnly || previewFavoritesEmpty) ? canvasPageCopy('先浏览房源并点亮爱心，关注的房源会集中保存在这里。') : canvasPageCopy('可以调整筛选条件，或告诉小皮你的预算和入住要求。') }}</small><button type="button" @click="previewFavoritesEmpty ? locatePageEditor('page-copy') : configAudience === 'operator' ? canvasPageFilterReset() : handleCanvasPropertyEmptyAction()">{{ configAudience === 'operator' ? canvasPageCopy('重置筛选') : canvasPropertyEmptyAction }}</button><a v-if="(canvasHasPropertyFilters || pageEditorSection === 'properties-empty') && configAudience === 'customer' && !canvasFavoriteOnly" href="#" @click.prevent="canvasPageFilterReset">{{ canvasPageCopy('清除筛选条件') }}</a></div>
                   </template>
                   <template v-if="canvasDataState === 'normal' && configPage === 'propertyDetail'">
                     <div class="detail-canvas" :class="{ operator: configAudience === 'operator' }">
@@ -3109,7 +3131,7 @@ function setPageCopy(field: string, value: string) {
                         <small>{{ item.location || '地区待确认' }} · {{ item.layout || '户型不限' }}</small>
                         <div class="canvas-work-meta"><span>¥ {{ item.budgetMin || 0 }}–{{ item.budgetMax || '不限' }} / 月</span><span>{{ item.moveInDate || '入住时间待定' }}</span></div>
                         <p v-if="item.note">{{ item.note }}</p>
-                        <footer><button @click="submitCanvasPreview">联系客户</button><button @click="submitCanvasPreview">标记已联系</button><button @click="canvasStatusFilter = 'all'; navigateCanvasPage('properties')">匹配房源</button></footer>
+                        <footer><button @click="submitCanvasPreview">联系客户</button><button @click="submitCanvasPreview">标记已联系</button><button @click="matchCanvasRequest(item)">匹配房源</button></footer>
                       </article>
                       <div v-if="previewWorkbenchCopy === '暂无客户需求' || !rentalRequests.length" class="preview-empty">{{ canvasPageCopy("暂无客户需求") }}</div>
                     </section>

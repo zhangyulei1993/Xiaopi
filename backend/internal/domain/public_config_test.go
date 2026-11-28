@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -94,5 +95,46 @@ func TestPublicConfigNormalizeKeepsEditedFacilityCatalogue(t *testing.T) {
 	}
 	if err := config.Validate(); err != nil {
 		t.Fatalf("edited facility catalogue should remain valid: %v", err)
+	}
+}
+
+func TestChannelRoundTripDoesNotInheritDefaultSlot(t *testing.T) {
+	config := DefaultPublicConfig()
+	config.FeaturedChannels[0].ShowInAreaEntry = false
+	config.FeaturedChannels[0].Community = "凤凰花园三期"
+	config.FeaturedChannels[1].Latitude = 0
+	config.FeaturedChannels[1].Longitude = 0
+	config.Normalize()
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := DefaultPublicConfig()
+	if err := json.Unmarshal(raw, &restored); err != nil {
+		t.Fatal(err)
+	}
+	restored.Normalize()
+	if restored.FeaturedChannels[0].ShowInAreaEntry {
+		t.Fatal("unpinned channel inherited default pin")
+	}
+	if ConfigRevision(restored) != ConfigRevision(config) {
+		t.Fatal("stored configuration revision changed on read")
+	}
+	// Reordering into a slot with an existing optional community must not retain it.
+	channel := config.FeaturedChannels[0]
+	if err := json.Unmarshal([]byte(`{"title":"Other","icon":"work","subtitle":"","keyword":"Other","latitude":0,"longitude":0,"radiusKm":3}`), &channel); err != nil {
+		t.Fatal(err)
+	}
+	if channel.Community != "" || channel.ShowInAreaEntry {
+		t.Fatal("optional channel fields leaked from previous slot")
+	}
+}
+func TestMissingChannelsStillUsesLegacyDefaults(t *testing.T) {
+	config := DefaultPublicConfig()
+	if err := json.Unmarshal([]byte(`{"heroTitle":"Legacy"}`), &config); err != nil {
+		t.Fatal(err)
+	}
+	if len(config.FeaturedChannels) != 3 || !config.FeaturedChannels[0].ShowInAreaEntry {
+		t.Fatal("missing channels must retain legacy defaults")
 	}
 }

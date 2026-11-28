@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { matchesRequest, requestMatchSummary, type RequestMatchFilter } from "../../utils/request-matching";
 import { statusConfirmText } from "../../utils/status-confirm";
 import { onShow } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
@@ -21,6 +22,9 @@ import propertyPlaceholderIcon from "../../static/icons/property-placeholder.svg
 import { listingDoorplate, listingTagValue, publicListingTitle, uniqueListingTags } from "../../utils/listing-title";
 import { normalizeCommunityName } from "../../utils/community-name";
 
+const requestMatch = ref<RequestMatchFilter | null>(null);
+const matchEditorOpen = ref(false);
+const showAllAvailable = () => { resetFilters(); selectedStatus.value = "available"; };
 const properties = ref<Property[]>([]),
   favoriteIDs = ref<string[]>([]),
   keyword = ref(""),
@@ -143,6 +147,8 @@ const hasNonFavoriteFilters = computed(() => Boolean(
   selectedKind.value || channelFilter.value || (isAdmin.value && (selectedStatus.value !== "all" || selectedCommunity.value)),
 ));
 const resetFilters = () => {
+  requestMatch.value = null;
+  matchEditorOpen.value = false;
   keyword.value = "";
   selectedArea.value = "全部";
   selectedPrice.value = 0;
@@ -194,6 +200,7 @@ const filteredProperties = computed(() => {
           ? normalizeCommunityName(item.community || "") === normalizeCommunityName(channelFilter.value.community)
           : !channelFilter.value.keyword || item.location?.includes(channelFilter.value.keyword));
     return (
+      (!isAdmin.value || !requestMatch.value || matchesRequest(item, requestMatch.value)) &&
       (!isAdmin.value || adminStatusMatched(item)) &&
       (!isAdmin.value || !selectedCommunity.value || normalizeCommunityName(item.community || "") === normalizeCommunityName(selectedCommunity.value)) &&
       channelMatched &&
@@ -235,8 +242,24 @@ const load = async () => {
   loadFailed.value = false;
   const previousRole = currentRole.value;
   currentRole.value = getSession()?.role || "";
+  if (previousRole !== currentRole.value) { requestMatch.value = null; matchEditorOpen.value = false; }
+  const pendingMatch = uni.getStorageSync("xiaopi_request_match");
+  if (pendingMatch) {
+    uni.removeStorageSync("xiaopi_request_match");
+    if (currentRole.value === "admin") {
+      try {
+        const parsed = JSON.parse(String(pendingMatch));
+        if (parsed && typeof parsed.location === "string" && typeof parsed.layout === "string" && Number.isFinite(parsed.budgetMin) && Number.isFinite(parsed.budgetMax)) {
+          resetFilters();
+          requestMatch.value = parsed;
+          selectedStatus.value = "available";
+        }
+      } catch { /* Ignore invalid navigation state. */ }
+    }
+  }
   const adminStatus = String(uni.getStorageSync("xiaopi_admin_property_status") || "");
   if (adminStatus) {
+    if (!pendingMatch) { requestMatch.value = null; matchEditorOpen.value = false; }
     uni.removeStorageSync("xiaopi_admin_property_status");
     selectedStatus.value = currentRole.value === "admin" && adminStatusOptions.some((item) => item.value === adminStatus)
       ? adminStatus
@@ -275,6 +298,7 @@ const load = async () => {
       favoriteIDs.value = await listFavorites().catch(() => []);
     const pending = String(uni.getStorageSync("xiaopi_property_filter") || "");
     if (pending) {
+      resetFilters();
       try {
         const parsed: unknown = JSON.parse(pending);
         if (parsed && typeof parsed === "object") {
@@ -309,6 +333,8 @@ const load = async () => {
       uni.removeStorageSync("xiaopi_property_filter");
     }
     if (uni.getStorageSync("xiaopi_show_favorites")) {
+      requestMatch.value = null;
+      matchEditorOpen.value = false;
       showFavoritesOnly.value = true;
       uni.removeStorageSync("xiaopi_show_favorites");
     }
@@ -551,7 +577,18 @@ function copyText(fallback: string) { return pagePresentation.value?.copy?.[fall
       :class="{ active: showFavoritesOnly }"
       @click="showFavoritesOnly = !showFavoritesOnly"
       ><image :src="heartIcon" mode="aspectFit" />{{ showFavoritesOnly ? "只看已关注" : "只看关注" }}</view
-    ><view v-if="isAdmin" class="admin-community-filter"><view class="admin-community-filter-trigger" @click="openCommunityPicker"><image :src="searchIcon" mode="aspectFit" /><text :class="{ placeholder: !selectedCommunity }">{{ selectedCommunity || "按小区筛选" }}</text><text class="admin-community-filter-arrow">⌄</text></view><text v-if="selectedCommunity" class="admin-community-filter-clear" @click="clearCommunityFilter">清除</text></view
+    ><view v-if="isAdmin && requestMatch" class="request-match-panel">
+      <view class="match-heading">客户条件匹配 <text>{{ filteredProperties.length }} 套</text></view>
+      <view class="match-summary">{{ requestMatchSummary(requestMatch) }}</view>
+      <view class="match-actions"><button size="mini" @click="matchEditorOpen = !matchEditorOpen">{{ matchEditorOpen ? '收起条件' : '调整条件' }}</button><button size="mini" class="match-all-available" @click="showAllAvailable">查看全部可租房源</button></view>
+      <view v-if="matchEditorOpen" class="match-fields">
+        <view><text>地区 / 小区</text><input id="match-location" v-model="requestMatch.location" placeholder="不限" /></view>
+        <view><text>户型</text><input id="match-layout" v-model="requestMatch.layout" placeholder="如：2室1厅，不填不限" /></view>
+        <view><text>最低月租</text><input id="match-budget-min" v-model.number="requestMatch.budgetMin" type="number" placeholder="0" /></view>
+        <view><text>最高月租（0为不限）</text><input id="match-budget-max" v-model.number="requestMatch.budgetMax" type="number" placeholder="0" /></view>
+      </view>
+    </view
+    ><template v-if="!requestMatch"><view v-if="isAdmin" class="admin-community-filter"><view class="admin-community-filter-trigger" @click="openCommunityPicker"><image :src="searchIcon" mode="aspectFit" /><text :class="{ placeholder: !selectedCommunity }">{{ selectedCommunity || "按小区筛选" }}</text><text class="admin-community-filter-arrow">⌄</text></view><text v-if="selectedCommunity" class="admin-community-filter-clear" @click="clearCommunityFilter">清除</text></view
     ><view class="filter-block"
       v-if="isAdmin"
       :class="{ 'admin-filter-row': isAdmin }"
@@ -587,7 +624,7 @@ function copyText(fallback: string) { return pagePresentation.value?.copy?.[fall
         ><text :class="{ active: !selectedKind }" @click="selectedKind = ''">不限</text
         ><text v-for="kind in kindOptions" :key="kind" :class="{ active: selectedKind === kind }" @click="selectedKind = selectedKind === kind ? '' : kind">{{ kind }}</text
       ></scroll-view
-      ></view></template
+      ></view></template></template
     ><view v-if="loading" class="listing-skeletons"><view v-for="index in 2" :key="index" class="listing-skeleton"><view class="skeleton-cover" /><view class="skeleton-copy"><view /><view /><view /></view></view></view
     ><view v-else-if="loadFailed" class="state card"
       ><view>房源加载失败</view
@@ -630,7 +667,13 @@ function copyText(fallback: string) { return pagePresentation.value?.copy?.[fall
           ><view class="admin-primary-actions"><button :class="['action-edit', { 'action-primary': ['draft', 'pending_review'].includes(item.status) }]" @click.stop="editProperty(item.id)">{{ ['draft', 'pending_review'].includes(item.status) ? '编辑并发布' : '编辑' }}</button><button v-if="primaryStatusAction(item)" :class="primaryStatusAction(item)?.className" :loading="workingID === item.id" @click.stop="runPrimaryStatusAction(item)">{{ primaryStatusAction(item)?.label }}</button><button class="action-more" :class="{ expanded: expandedActionsID === item.id }" @click.stop="toggleCardActions(item.id)">{{ expandedActionsID === item.id ? '收起' : '更多操作' }}<text>{{ expandedActionsID === item.id ? '⌃' : '⌄' }}</text></button></view><view v-if="expandedActionsID === item.id" class="admin-extra-actions"><button v-for="action in secondaryStatusActions(item)" :key="action.status" class="action-extra-status" :loading="workingID === item.id" @click.stop="changeStatus(item, action.status)">{{ action.label }}</button><button class="action-copy" :loading="workingID === item.id" @click.stop="copyProperty(item)">复制房源</button><button class="action-delete-inline" @click.stop="removeProperty(item)">删除房源</button></view></view
         ></view
       ></view
-    ><view v-if="!loading && !loadFailed && !filteredProperties.length" class="empty-match card" :class="{ 'favorites-empty': showFavoritesOnly }"
+    ><view v-if="!loading && !loadFailed && isAdmin && requestMatch && !filteredProperties.length" class="empty-match card">
+      <view class="empty-title">暂无符合客户条件的可租房源</view>
+      <view class="muted">已保留客户条件，可手动调整后继续查找。</view>
+      <button class="request-button" @click="matchEditorOpen = true">调整条件</button>
+      <button class="request-button secondary" @click="showAllAvailable">查看全部可租房源</button>
+    </view
+    ><view v-else-if="!loading && !loadFailed && !filteredProperties.length" class="empty-match card" :class="{ 'favorites-empty': showFavoritesOnly }"
       ><view class="empty-icon">⌕</view
       ><view class="empty-title">{{ showFavoritesOnly ? requestPrompt : isAdmin ? copyText("当前筛选下暂无房源") : requestPrompt }}</view
       ><view class="muted">{{ isAdmin ? copyText("调整地区、预算或关键词，继续查看房源。") : requestPromptDescription }}</view
@@ -649,6 +692,8 @@ function copyText(fallback: string) { return pagePresentation.value?.copy?.[fall
   >
 </template>
 <style scoped>
+.request-match-panel{padding:24rpx;margin:20rpx 0;background:#f1f5ed;border:1rpx solid #d6e0cf;border-radius:20rpx}.match-heading{display:flex;justify-content:space-between;font-weight:700;color:#40543f}.match-summary{margin:16rpx 0;color:#63725d;font-size:24rpx;line-height:1.6}.match-actions{display:flex;flex-wrap:wrap;gap:16rpx}.match-actions button{margin:0;background:#fff;color:#40543f;font-size:24rpx}.match-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20rpx;margin-top:24rpx}.match-fields text{font-size:23rpx;color:#63725d}.match-fields input{height:72rpx;padding:0 14rpx;margin-top:8rpx;background:white;border:1rpx solid #d6e0cf;border-radius:12rpx;font-size:25rpx}
+
 /* Legacy declarations below are intentionally reset by the canonical listing layer. */
 .location {
   font-size: 36rpx;
