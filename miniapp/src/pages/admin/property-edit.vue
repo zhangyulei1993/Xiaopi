@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDoorplate } from "../../utils/doorplate";
 import { returnToMyPage } from "../../utils/permission-redirect";
 import { useForegroundUpload } from "../../utils/foreground-upload";
 import { usePropertyDoorplate } from "./usePropertyDoorplate";
@@ -845,7 +846,7 @@ const generatedTitle = computed(() => {
 });
 const customerGeneratedTitle = computed(() => String(form.title || "").trim() || generatedTitle.value);
 const displayTagValue = (key: string) => {
-  if (key === "unit") return [buildingNo.value, unitNo.value && `${unitNo.value}单元`, roomNo.value && `${roomNo.value}室`].filter(Boolean).join("");
+  if (key === "unit") return formatDoorplate({ buildingNo: buildingNo.value, unitNo: unitNo.value, roomNo: roomNo.value });
   if (key === "floor") return form.floorInfo || (selectedFloor.value ? `${selectedFloor.value}层` : "");
   if (key === "layout") return form.layout || (rentType.value === "合租" ? roomType.value : wholeLayoutText.value);
   if (key === "rentType") return rentType.value;

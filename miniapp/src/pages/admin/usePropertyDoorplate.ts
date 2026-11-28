@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { request } from "../../api/client";
+import { formatDoorplate } from "../../utils/doorplate";
 
 export function usePropertyDoorplate(form: { community?: string; floorInfo?: string }) {
   const buildingNo = ref("");
@@ -105,9 +106,7 @@ export function usePropertyDoorplate(form: { community?: string; floorInfo?: str
     doorplateEntryMode.value = mode;
   };
   const structureSummary = computed(() =>
-    [buildingNo.value, unitNo.value && `${unitNo.value}单元`, roomNo.value && `${roomNo.value}室`]
-      .filter(Boolean)
-      .join("") || "未选择",
+    formatDoorplate({ buildingNo: buildingNo.value, unitNo: unitNo.value, roomNo: roomNo.value }) || "未选择",
   );
   watch(structureStep, () => { manualDoorplate.value = ""; });
   const confirmManualDoorplate = () => {

@@ -343,7 +343,7 @@ const shouldLoadMedia = (index: number) => {
 const shareFieldMeta: Record<string, { label: string; value: (property: Property) => string }> = {
   community: { label: "小区", value: (property) => property.community || "" },
   layout: { label: "户型", value: (property) => listingLayout(property) },
-  roomNo: { label: "门牌", value: (property) => [property.buildingNo, property.unitNo, property.roomNo].filter(Boolean).join("") },
+  roomNo: { label: "门牌", value: (property) => listingDoorplate(property) },
   rentMonthly: { label: "月租", value: (property) => Number(property.rentMonthly) > 0 ? `¥${property.rentMonthly}/月` : "租金面议" },
   listingSource: { label: "来源", value: (property) => property.listingSource || "直租" },
   rentType: { label: "出租", value: (property) => property.rentType || "整租" },
