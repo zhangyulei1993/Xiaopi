@@ -66,6 +66,15 @@ for index in "${!FILES[@]}"; do
   cp -p "${FILES[$index]}" "$BACKUP/compose-$index.yml"
   OLD_COMPOSE+=(-f "$BACKUP/compose-$index.yml")
 done
+# Keep independent rollback tags before load can replace a same-revision tag.
+docker tag "$API_IMAGE" "xiaopi-api:rollback-$STAMP"
+docker tag "$ADMIN_IMAGE" "xiaopi-admin:rollback-$STAMP"
+python3 - "$BACKUP/rollback-images.yml" "$STAMP" <<'PY'
+import json,sys
+with open(sys.argv[1],'w') as f:
+    json.dump({'services':{'api':{'image':'xiaopi-api:rollback-'+sys.argv[2]},'admin':{'image':'xiaopi-admin:rollback-'+sys.argv[2]}}},f)
+PY
+OLD_COMPOSE+=(-f "$BACKUP/rollback-images.yml")
 if [[ "$SERVICES" != api ]]; then
   cp -p "$ADMIN_ROOT/index.html" "$BACKUP/index.html"
   [[ ! -f "$ADMIN_ROOT/favicon.svg" ]] || cp -p "$ADMIN_ROOT/favicon.svg" "$BACKUP/favicon.svg"

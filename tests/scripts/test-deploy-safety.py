@@ -83,7 +83,10 @@ else:print('wrong site' if os.environ['TEST_CASE']=='site-failure' else (Path(os
             assert result.returncode!=0,case
             assert (root/'site/index.html').read_text()=='old page',case
             if case in ('low-memory','locked'):assert 'load -i' not in calls
-            else:assert 'compose-0.yml up -d --no-build --no-deps api admin' in calls,calls
+            else:
+                assert 'rollback-images.yml up -d --no-build --no-deps api admin' in calls,calls
+                assert 'tag old-api xiaopi-api:rollback-' in calls,calls
+                assert 'tag old-admin xiaopi-admin:rollback-' in calls,calls
         assert (root/'site/.user.ini').read_text()=='preserve BaoTa settings'
         assert (root/'site/.well-known').is_dir()
         print(case+': PASS')
