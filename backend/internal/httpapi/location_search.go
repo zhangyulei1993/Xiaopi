@@ -73,6 +73,7 @@ func (s *Server) searchLocations(w http.ResponseWriter, r *http.Request) {
 		Data    []struct {
 			ID       string  `json:"id"`
 			Title    string  `json:"title"`
+			Category string  `json:"category"`
 			Address  string  `json:"address"`
 			Distance float64 `json:"_distance"`
 			Location struct {
@@ -99,6 +100,9 @@ func (s *Server) searchLocations(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]locationSearchItem, 0, len(result.Data))
 	for _, item := range result.Data {
+		if r.URL.Query().Get("scope") == "community" && !isCommunitySearchResult(item.Title, item.Category) {
+			continue
+		}
 		if item.Location.Lat == 0 || item.Location.Lng == 0 {
 			continue
 		}

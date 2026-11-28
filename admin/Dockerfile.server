@@ -5,6 +5,7 @@ RUN npm install --no-audit --no-fund
 WORKDIR /workspace/admin
 COPY admin/ ./
 COPY miniapp/src/static/ /workspace/miniapp/src/static/
+COPY miniapp/src/utils/doorplate.ts /workspace/miniapp/src/utils/doorplate.ts
 ARG VITE_API_BASE=https://api.xiaopizufang.cn/api
 ENV VITE_API_BASE=${VITE_API_BASE}
 RUN ln -s /app/node_modules node_modules && npm run build

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statusConfirmText } from "../../utils/status-confirm";
 import { onShow } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
 import { request, resolveAssetUrl } from "../../api/client";
@@ -469,7 +470,7 @@ const changeStatus = async (property: Property, status: string) => {
   uni.showModal({
     title: `${current} → ${target}`,
     content: `确认将房源状态从「${current}」改为「${target}」吗？${status === "rented" ? "确认后将从可租房源中移除，并归入已租。" : status === "available" ? "确认后将作为可租房源展示给用户。" : status === "offline" ? "下架后，用户端将不再展示该房源。" : ""}`,
-    confirmText: `确认${target}`,
+    confirmText: statusConfirmText(status),
     success: async (result) => {
       if (!result.confirm) return;
       workingID.value = property.id;

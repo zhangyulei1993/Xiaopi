@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statusConfirmText } from "../../utils/status-confirm";
 import DetailMediaGallery from "../../components/DetailMediaGallery.vue";
 import { onLoad, onPageScroll, onShow, onShareAppMessage } from "@dcloudio/uni-app";
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
@@ -889,7 +890,7 @@ const updateStatusFromPreview = (nextStatus: string, label: string) => {
   uni.showModal({
     title: `${currentStatus} → ${targetStatus}`,
     content: `确认将房源状态从「${currentStatus}」改为「${targetStatus}」吗？${nextStatus === "offline" ? "下架后，用户端将不再展示该房源。" : nextStatus === "rented" ? "确认后将从可租房源中移除，并归入已租。" : nextStatus === "available" ? "确认后将作为可租房源展示给用户。" : ""}`,
-    confirmText: `确认${targetStatus}`,
+    confirmText: statusConfirmText(nextStatus),
     success: async (result) => {
       if (!result.confirm || !item.value) return;
       try {

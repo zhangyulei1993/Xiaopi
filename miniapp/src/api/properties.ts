@@ -120,7 +120,7 @@ export const searchLocations = (
   longitude: number,
 ) =>
   request<LocationSearchItem[]>(
-    `/v1/admin/location/search?keyword=${encodeURIComponent(keyword)}&latitude=${latitude}&longitude=${longitude}`,
+    `/v1/admin/location/search?keyword=${encodeURIComponent(keyword)}&latitude=${latitude}&longitude=${longitude}&scope=community`,
   );
 export interface BuildingRule {
   id?: string;

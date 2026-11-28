@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 	"xiaopi/backend/internal/domain"
 )
 
@@ -22,7 +22,15 @@ func OpenMySQL() (*MySQL, error) {
 	user := env("MYSQL_USER", "xiaopi_user")
 	password := env("MYSQL_PASSWORD", "xiaopi_pass")
 	database := env("MYSQL_DATABASE", "xiaopi_platform")
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&charset=utf8mb4&multiStatements=true", user, password, host, port, database)
+	cfg := mysql.NewConfig()
+	cfg.User, cfg.Passwd = user, password
+	cfg.Net, cfg.Addr, cfg.DBName = "tcp", host+":"+port, database
+	cfg.ParseTime, cfg.MultiStatements = true, true
+	// Both wire timestamps and Go values must use UTC on every pooled connection.
+	// loc alone only changes decoding; it does not set MySQL's session timezone.
+	cfg.Loc = time.UTC
+	cfg.Params = map[string]string{"charset": "utf8mb4", "time_zone": "'+00:00'"}
+	dsn := cfg.FormatDSN()
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err

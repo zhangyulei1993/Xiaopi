@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDoorplate } from '../../../miniapp/src/utils/doorplate'
+import { avatarUrl } from '../utils/assetUrl'
 import { defaultShareCard, defaultListingTitle, defaultPropertyDetail } from "../config/workspaceDefaults"
 import { basicConfigSections, canvasNodes, type BasicConfigTab, type DetailSectionTab } from "../config/workspaceCanvasNodes"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -1167,7 +1169,7 @@ const canvasDraftProperty = computed(() => ({
   coverFocusY: Number(canvasPropertyDraft.value.coverFocusY ?? 50),
 } as Property))
 function previewDoorplate(item?: Property) {
-  const base = [item?.buildingNo, item?.unitNo, item?.roomNo].filter(Boolean).join('') || '待补充'
+  const base = formatDoorplate(item) || '待补充'
   return item?.rentType === '合租' && item.roomSequence ? base + ' · ' + item.roomSequence + '号房' : base
 }
 const canvasReviewCards = computed(() => [{
@@ -1260,7 +1262,7 @@ const previewIdentity = computed(() => {
 function previewPropertyTags(item?: Property, configuredFields?: string[]) {
   if (!item) return previewListingTags.value
   const fields = configuredFields || previewListFields.value
-  const unit = [item.buildingNo, item.unitNo && (String(item.unitNo).includes('单元') ? item.unitNo : `${item.unitNo}单元`), item.roomNo && (String(item.roomNo).includes('室') ? item.roomNo : `${item.roomNo}室`)].filter(Boolean).join('')
+  const unit = formatDoorplate(item)
   const layout = String(item.layout || '').split(/[·・|｜]/).map((value) => value.trim()).filter((value) => value && !/^(整租|合租|直租|转租|有中介费|无中介费)$/.test(value)).join(' · ')
   const fee = String(item.feeText || '').includes('无中介费') ? '无中介费' : String(item.feeText || '').includes('有中介费') ? '有中介费' : ''
   const values: Record<string, string> = {
@@ -1328,7 +1330,7 @@ function previewTagGroups(item?: Property) {
     const raw = key === 'rentType' ? (item?.rentType || '整租')
       : key === 'listingSource' ? (item?.listingSource || '直租')
         : key === 'fee' ? (String(item?.feeText || '').includes('无中介费') ? '无中介费' : String(item?.feeText || '').includes('有中介费') ? '有中介费' : '')
-          : key === 'unit' ? [item?.buildingNo, item?.unitNo && `${String(item.unitNo).replace(/单元$/, '')}单元`, item?.roomNo && `${String(item.roomNo).replace(/室$/, '')}室`].filter(Boolean).join('')
+          : key === 'unit' ? formatDoorplate(item)
             : key === 'layout' ? String(item?.layout || '').split(/[·・|｜]/).map(part => part.trim()).filter(part => part && !/^(整租|合租|直租|转租|有中介费|无中介费)$/.test(part)).join(' · ')
               : key === 'floor' ? String(item?.floorInfo || '') : key === 'area' ? (item?.areaSqm ? `${item.areaSqm}㎡` : '') : ''
     return raw && value.includes(raw) ? raw : ''
@@ -1860,7 +1862,7 @@ const canvasShareTitle = computed(() => {
   if (!item) return `${publicConfig.heroTitle || '小皮租房'}房源`
   const values: Record<string, string> = {
     community: item.community || '', layout: item.layout || '',
-    roomNo: [item.buildingNo, item.unitNo, item.roomNo].filter(Boolean).join(''),
+    roomNo: formatDoorplate(item),
     rentMonthly: `¥${item.rentMonthly}/月`, listingSource: item.listingSource || '',
     rentType: item.rentType || '', depositPayment: item.depositPayment || '',
     areaSqm: item.areaSqm ? `${item.areaSqm}㎡` : '待补充',
@@ -2591,7 +2593,7 @@ function setPageCopy(field: string, value: string) {
               </div>
             </div>
             <div v-if="adminCandidate" class="admin-candidate">
-              <div class="user-cell"><el-avatar :size="44" :src="adminCandidate.avatarUrl">微</el-avatar><div><strong>{{ adminCandidate.nickname || '微信用户' }}</strong><span>{{ adminCandidate.phone }} · {{ adminCandidate.id }}</span></div></div>
+              <div class="user-cell"><el-avatar :size="44" :src="avatarUrl(adminCandidate.avatarUrl)">微</el-avatar><div><strong>{{ adminCandidate.nickname || '微信用户' }}</strong><span>{{ adminCandidate.phone }} · {{ adminCandidate.id }}</span></div></div>
               <div class="candidate-actions"><el-tag v-if="candidateIsAdmin" type="success">已是管理员</el-tag><el-button v-else type="primary" :loading="assigningAdmin" @click="assignAdmin">指定为管理员</el-button></div>
             </div>
           </section>
@@ -2599,7 +2601,7 @@ function setPageCopy(field: string, value: string) {
           <section class="surface table-panel">
             <div class="table-heading"><div><h2>已指定管理员</h2><p>共 {{ admins.length }} 人</p></div></div>
             <el-table :data="admins" empty-text="暂无微信管理员">
-              <el-table-column label="管理员" min-width="220"><template #default="scope"><div class="user-cell"><el-avatar :size="38" :src="scope.row.avatarUrl">管</el-avatar><div><strong>{{ scope.row.nickname || '微信用户' }}</strong><span>{{ scope.row.userId }}</span></div></div></template></el-table-column>
+              <el-table-column label="管理员" min-width="220"><template #default="scope"><div class="user-cell"><el-avatar :size="38" :src="avatarUrl(scope.row.avatarUrl)">管</el-avatar><div><strong>{{ scope.row.nickname || '微信用户' }}</strong><span>{{ scope.row.userId }}</span></div></div></template></el-table-column>
               <el-table-column prop="phone" label="手机号" min-width="150" />
               <el-table-column label="角色" width="120"><template #default><el-tag>运营管理员</el-tag></template></el-table-column>
               <el-table-column label="状态" width="120"><template #default="scope"><el-tag :type="scope.row.status === 'active' ? 'success' : 'info'">{{ scope.row.status === 'active' ? '已启用' : '已停用' }}</el-tag></template></el-table-column>

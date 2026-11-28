@@ -1,4 +1,5 @@
 import type { Property } from "../api/properties";
+import { formatDoorplate } from "./doorplate";
 
 export type ListingTitleField = "community" | "unit" | "floor" | "layout" | "rentType" | "area";
 
@@ -6,14 +7,7 @@ export const defaultListingTitleFields: ListingTitleField[] = [
   "community", "floor", "layout", "rentType", "area",
 ];
 
-export const listingDoorplate = (item: Property) => {
-  if (item.doorplateLabel) return String(item.doorplateLabel).trim();
-  return [
-    item.buildingNo,
-    item.unitNo && (String(item.unitNo).includes("单元") ? item.unitNo : `${item.unitNo}单元`),
-    item.roomNo && (String(item.roomNo).includes("室") ? item.roomNo : `${item.roomNo}室`),
-  ].filter(Boolean).join("");
-};
+export const listingDoorplate = (item: Property) => formatDoorplate(item);
 
 /**
  * Listing values are rendered as independent tags.  Legacy records used to

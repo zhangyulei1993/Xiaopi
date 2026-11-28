@@ -29,6 +29,7 @@ const selectChannel = (channel: PublicConfig["featuredChannels"][number]) => {
   const hasCoordinates = Number(channel.latitude) !== 0 && Number(channel.longitude) !== 0;
   uni.setStorageSync("xiaopi_property_filter", JSON.stringify({
     keyword: channel.keyword || "",
+    community: channel.community || "",
     ...(hasCoordinates ? { latitude: channel.latitude, longitude: channel.longitude } : {}),
     radiusKm: channel.radiusKm || 3,
     title: channel.title,

@@ -33,6 +33,9 @@ const suggestedImportName = (source: string) => {
 }
 const error = ref('')
 const busy = ref(false)
+const loading = ref(true)
+const loaded = ref(false)
+const rowsLoading = ref(false)
 const mappedRows = computed(() => pending.value.map(row => ({
   ...row,
   community: importNames.value[row.community]?.trim() || suggestedImportName(row.community),
@@ -242,15 +245,21 @@ async function saveLocation() {
 }
 
 async function load() {
+  loading.value = true
+  error.value = ''
   try {
     [counts.value, plans.value, locations.value] = await Promise.all([props.api<Record<string, number>>(path), props.api<Record<string, Plan>>(plansPath), props.api<Record<string, CommunityLocation>>(locationPath)])
+    loaded.value = true
     const first = coverage.value[0]?.[0]
     if (first && !selected.value) await show(first)
   } catch (e) {
     error.value = (e as Error).message
+  } finally {
+    loading.value = false
   }
 }
 async function show(community: string) {
+  rowsLoading.value = true
   roomSearch.value = ''
   selected.value = community
   rows.value = []
@@ -263,6 +272,8 @@ async function show(community: string) {
     }
   } catch (e) {
     error.value = (e as Error).message
+  } finally {
+    if (selected.value === community) rowsLoading.value = false
   }
 }
 async function read(event: Event) {
@@ -342,11 +353,13 @@ onMounted(load)
     <el-button type="primary" @click="edit()">新增采集计划</el-button>
   </section>
   <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
-  <div class="stats-grid dashboard-grid doorplate-stats">
+  <p v-if="loading" role="status">正在加载小区门牌数据…</p>
+  <el-button v-else-if="!loaded" @click="load">重新加载</el-button>
+  <div v-else class="stats-grid dashboard-grid doorplate-stats">
     <button class="surface stat-card" @click="selectTab('catalog')"><span>已收录小区</span><strong>{{ coverage.length }}</strong><small>{{ total.toLocaleString() }} 条门牌</small></button>
     <button v-for="stage in stages" :key="stage.key" class="surface stat-card" @click="selectTab(stage.key)"><span>{{ stage.label }}</span><strong>{{ stageCounts[stage.key] }}</strong><small>采集计划</small></button>
   </div>
-  <section class="surface form-section doorplate-workspace">
+  <section v-if="loaded && !loading" v-loading="rowsLoading" class="surface form-section doorplate-workspace" :aria-busy="rowsLoading">
     <div class="doorplate-toolbar">
       <div class="doorplate-tabs" aria-label="门牌数据视图">
         <el-button :type="tab === 'catalog' ? 'primary' : 'default'" :aria-pressed="tab === 'catalog'" @click="selectTab('catalog')">门牌库</el-button>

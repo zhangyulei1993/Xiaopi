@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { WechatUser } from '../types/domain'
+import { avatarUrl } from '../utils/assetUrl'
 
 defineProps<{ users: WechatUser[]; loading: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
-const apiBase = import.meta.env.VITE_API_BASE || 'https://api.xiaopizufang.cn/api'
-const apiOrigin = apiBase.endsWith('/api') ? apiBase.slice(0, -4) : apiBase
-const avatarUrl = (value: string) => value?.startsWith('/') ? apiOrigin + value : value
 const formatTime = (value: string) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-'
 </script>
 
