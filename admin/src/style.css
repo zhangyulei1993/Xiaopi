@@ -2613,3 +2613,14 @@ button, input, textarea { font: inherit; }
 .detail-canvas-media-pager{display:flex;height:22px;align-items:center;gap:7px;padding:0 7px;border:1px solid rgba(255,255,255,.72);border-radius:7px;background:rgba(26,39,29,.62);color:#fff;font-size:8px;white-space:nowrap}
 .detail-canvas-media-pager button{display:grid;width:16px;height:16px;place-items:center;padding:0;border:0;border-radius:50%;background:#ffffff45;color:#fff;font-size:13px;line-height:1}
 .page-phone-preview.preview-propertyDetail .detail-canvas-media-pager{height:22px;box-sizing:border-box;white-space:nowrap}
+
+/* Miniapp material library: two-column cover cards. */
+.canvas-material-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:stretch}
+.canvas-material-grid .canvas-material-card{flex-direction:column;min-width:0;min-height:0;margin:0;padding:4px;gap:0}
+.canvas-material-grid .canvas-material-cover{width:100%;height:88px;border-radius:5px}
+.canvas-material-grid .canvas-material-card section{padding:5px 2px 2px}
+.canvas-material-grid .canvas-material-card section>b{white-space:normal;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:9px}
+.canvas-material-grid .canvas-material-card section>small{font-size:7px}
+.canvas-material-grid .canvas-material-card footer{flex-wrap:wrap;gap:3px;padding-top:7px}
+.canvas-material-grid .canvas-material-card footer button{font-size:7px;padding:5px 4px}
+.canvas-material-grid .canvas-material-card footer button:first-child{flex:1}

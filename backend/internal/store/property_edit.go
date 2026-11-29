@@ -30,6 +30,9 @@ func requireLegacyPropertyEdit(ctx context.Context, tx *sql.Tx, propertyID strin
 }
 
 func (s *MySQL) CommitPropertyEdit(ctx context.Context, p domain.Property, batch string, mediaIDs []string) (int, error) {
+	if p.IsMaterial && p.RentType == "合租" && (p.RoomSequence < 0 || p.RoomSequence > 9 || p.RoomSequence > layoutRoomCount(p.WholeLayout)) {
+		return 0, domain.ErrMaterialRoomSequence
+	}
 	payload, err := json.Marshal(struct {
 		Property domain.Property
 		MediaIDs []string
@@ -45,11 +48,20 @@ func (s *MySQL) CommitPropertyEdit(ctx context.Context, p domain.Property, batch
 	}
 	defer tx.Rollback()
 
+	if p.IsMaterial {
+		if err := lockMaterialCategory(ctx, tx, p.MaterialCategory); err != nil {
+			return 0, err
+		}
+	}
 	var revision int
 	var lastBatch, lastDigest string
 	var status domain.PropertyStatus
-	if err := tx.QueryRowContext(ctx, "SELECT edit_revision,last_edit_commit,last_edit_digest,status FROM properties WHERE id=? AND is_material=0 FOR UPDATE", p.ID).Scan(&revision, &lastBatch, &lastDigest, &status); err != nil {
+	var material bool
+	if err := tx.QueryRowContext(ctx, "SELECT edit_revision,last_edit_commit,last_edit_digest,status,is_material FROM properties WHERE id=? FOR UPDATE", p.ID).Scan(&revision, &lastBatch, &lastDigest, &status, &material); err != nil {
 		return 0, err
+	}
+	if material != p.IsMaterial {
+		return 0, domain.ErrPropertyEditConflict
 	}
 	if lastBatch == batch {
 		if revision != p.EditRevision+1 || digest != lastDigest {
@@ -60,9 +72,10 @@ func (s *MySQL) CommitPropertyEdit(ctx context.Context, p domain.Property, batch
 	if revision != p.EditRevision {
 		return 0, domain.ErrPropertyEditConflict
 	}
-	p.IsMaterial = false
-	p.MaterialCategory = ""
-	if status == domain.PropertyPublished || status == domain.PropertyAvailable {
+	if !material {
+		p.MaterialCategory = ""
+	}
+	if !material && (status == domain.PropertyPublished || status == domain.PropertyAvailable) {
 		if err := validatePublishableProperty(p); err != nil {
 			return 0, err
 		}

@@ -388,6 +388,10 @@ func (s *Server) updateProperty(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		revision, err := store.CommitPropertyEdit(r.Context(), p, input.EditBatch, *input.MediaIDs)
+		if errors.Is(err, domain.ErrMaterialRoomSequence) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if errors.Is(err, domain.ErrPropertyEditConflict) || errors.Is(err, domain.ErrPropertyEditMedia) || errors.Is(err, domain.ErrPropertyNotReady) {
 			writeError(w, http.StatusConflict, err.Error())
 			return

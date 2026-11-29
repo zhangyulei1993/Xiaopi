@@ -118,23 +118,10 @@ const load = async (id: string) => {
 const editing = ref(false);
 const saving = ref(false);
 const categories = ref<string[]>([]);
-const draft = ref({ title: "", layout: "", wholeLayout: "", roomSequence: "", floor: "", rent: "", area: "", facilities: "" });
-
 const openEdit = () => {
-  const source = item.value;
-  if (!source || saving.value) return;
-  draft.value = {
-    title: source.title || source.community,
-    layout: source.layout || "",
-    wholeLayout: source.wholeLayout || "",
-    roomSequence: source.roomSequence ? String(source.roomSequence) : "",
-    floor: source.floorInfo || "",
-    rent: String(source.rentMonthly ?? ""),
-    area: source.areaSqm ? String(source.areaSqm) : "",
-    facilities: facilities.value.join("、"),
-  };
-  editing.value = true;
-  uni.nextTick(() => uni.pageScrollTo({ selector: ".material-edit", duration: 200 }));
+  if (!item.value || saving.value) return;
+  pauseVideoAt(activeMediaIndex.value);
+  uni.navigateTo({ url: `/pages/admin/material-library?editId=${encodeURIComponent(item.value.id)}` });
 };
 
 const prepareCategories = async () => {
@@ -172,34 +159,6 @@ const saveChanges = async (changes: Partial<Property>, message: string) => {
   } finally {
     saving.value = false;
   }
-};
-
-const saveEdit = () => {
-  const source = item.value;
-  if (!source) return;
-  const fields = draft.value;
-  const roomSequence = Number(fields.roomSequence || 0);
-  if (source.rentType === "合租" && roomSequence !== 0) {
-    const match = fields.wholeLayout.match(/([0-9]+|[一二两三四五六七八九])\s*室/u);
-    const chineseRooms: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-    const roomCount = match ? Number(match[1]) || chineseRooms[match[1]] || 0 : 0;
-    if (!Number.isInteger(roomSequence) || roomSequence < 1 || roomSequence > Math.min(roomCount, 9)) {
-      uni.showToast({ title: "房间序号不能超过户型室数", icon: "none" });
-      return;
-    }
-  }
-  const facilityLine = /^配套设施[ \t]*[：:][ \t]*[^\n]*(?:\n|$)/m;
-  const notes = (source.description || "").replace(facilityLine, "").trim();
-  const description = [fields.facilities.trim() ? `配套设施：${fields.facilities.trim()}` : "", notes].filter(Boolean).join("\n");
-  void saveChanges({
-    title: fields.title.trim() || source.community,
-    layout: fields.layout.trim(),
-    ...(source.rentType === "合租" ? { wholeLayout: fields.wholeLayout.trim(), roomSequence } : {}),
-    floorInfo: fields.floor.trim(),
-    rentMonthly: Math.max(0, Number(fields.rent) || 0),
-    areaSqm: Math.max(0, Number(fields.area) || 0),
-    description,
-  }, "素材已更新");
 };
 
 const moveCategory = async (index: number) => {
@@ -288,7 +247,7 @@ const checkPermission = async () => {
     await refreshCurrentSession("admin");
     if (sequence !== permissionSequence) return;
     ownerAccount = sessionAccount();
-    if (!item.value) await load(pageID);
+    await load(pageID);
   } catch (error) {
     if (sequence === permissionSequence) {
       if (error instanceof SessionPermissionChanged || (error instanceof ApiError && [401,403].includes(error.statusCode))) invalidatePage();
@@ -324,18 +283,6 @@ onPageScroll(({ scrollTop }) => { showScrolledTitle.value = scrollTop > Math.max
       <view class="detail-card material-actions">
         <button :disabled="saving" @click="openEdit">编辑素材</button>
         <picker v-if="categories.length > 1" :range="categories" :disabled="saving || editing" @change="moveCategory(Number($event.detail.value))"><button :disabled="saving || editing">移动分类</button></picker>
-      </view>
-      <view v-if="editing" class="detail-card material-edit">
-        <strong>编辑素材</strong>
-        <label>素材名称<input v-model="draft.title" maxlength="60" /></label>
-        <label v-if="item.rentType === '合租'">整套户型<input v-model="draft.wholeLayout" placeholder="如 2室1厅" /></label>
-        <label>{{ item.rentType === "合租" ? "出租房型" : "户型" }}<input v-model="draft.layout" /></label>
-        <label v-if="item.rentType === '合租'">房间序号<input v-model="draft.roomSequence" type="number" maxlength="1" placeholder="选填，1–9" /></label>
-        <label>楼层<input v-model="draft.floor" /></label>
-        <label>月租<input v-model="draft.rent" type="number" /></label>
-        <label>面积（㎡）<input v-model="draft.area" type="digit" /></label>
-        <label>房屋设施<input v-model="draft.facilities" placeholder="用顿号分隔" /></label>
-        <view class="material-actions"><button :disabled="saving" @click="editing = false">取消</button><button :loading="saving" :disabled="saving" @click="saveEdit">保存素材</button></view>
       </view>
     </template>
   </view>

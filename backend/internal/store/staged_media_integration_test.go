@@ -290,3 +290,94 @@ func TestStagedMediaCleanupMySQL(t *testing.T) {
 	})
 
 }
+
+// A media replacement must commit only the material's rows; a converted listing
+// may reference the same COS object and must retain its own active media.
+func TestMaterialEditAtomicMySQL(t *testing.T) {
+	dsn := os.Getenv("XIAOPI_STAGED_MEDIA_TEST_DSN")
+	if dsn == "" {
+		t.Skip("isolated MySQL test DSN not configured")
+	}
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatal("invalid DSN")
+	}
+	cfg.DBName = ""
+	root, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	ctx := context.Background()
+	schema := fmt.Sprintf("xiaopi_material_edit_test_%d", time.Now().UnixNano())
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := root.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE DATABASE " + schema)
+	defer root.ExecContext(ctx, "DROP DATABASE "+schema)
+	cfg.DBName = schema
+	cfg.MultiStatements = true
+	db, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := ApplyMigrations(db, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	run := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`INSERT INTO app_configs(config_key,config_value) VALUES ('property_material_categories','{"communities":["测试小区","另一个小区"]}')`)
+	run(`INSERT INTO properties(id,title,community,location,layout,description,owner_id,is_material,material_category,converted_property_id) VALUES ('material','原素材','测试小区','','2室1厅','','qa',1,'测试小区','listing'),('listing','已转房源','测试小区','','2室1厅','','qa',0,'','')`)
+	run(`INSERT INTO property_media(id,property_id,media_type,url,edit_batch,staged_at) VALUES ('old','material','image','https://cos.example/shared.jpg','',NULL),('copy','listing','image','https://cos.example/shared.jpg','',NULL),('new','material','image','https://cos.example/new.jpg','batch',NOW())`)
+	store := &MySQL{db: db}
+	p := domain.Property{ID: "material", Title: "修改素材", Community: "另一个小区", IsMaterial: true, MaterialCategory: "另一个小区", RentType: "合租", WholeLayout: "3室1厅", Layout: "主卧", RoomSequence: 2}
+	if _, err := store.CommitPropertyEdit(ctx, p, "batch", []string{"copy"}); !errors.Is(err, domain.ErrPropertyEditMedia) {
+		t.Fatalf("foreign media accepted: %v", err)
+	}
+	var title string
+	if err := db.QueryRow("SELECT title FROM properties WHERE id='material'").Scan(&title); err != nil || title != "原素材" {
+		t.Fatal("failed commit changed original", err, title)
+	}
+	revision, err := store.CommitPropertyEdit(ctx, p, "batch", []string{"new"})
+	if err != nil || revision != 1 {
+		t.Fatal(revision, err)
+	}
+	revision, err = store.CommitPropertyEdit(ctx, p, "batch", []string{"new"})
+	if err != nil || revision != 1 {
+		t.Fatal("idempotent retry failed", revision, err)
+	}
+	p.Title = "不能覆盖"
+	if _, err := store.CommitPropertyEdit(ctx, p, "stale", []string{"new"}); !errors.Is(err, domain.ErrPropertyEditConflict) {
+		t.Fatal("stale save accepted", err)
+	}
+	var material bool
+	var category, converted string
+	if err := db.QueryRow("SELECT is_material,material_category,converted_property_id FROM properties WHERE id='material'").Scan(&material, &category, &converted); err != nil || !material || category != "另一个小区" || converted != "listing" {
+		t.Fatal("material identity changed", err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM property_media WHERE property_id='listing' AND edit_batch='' AND staged_discarded=FALSE").Scan(&count); err != nil || count != 1 {
+		t.Fatal("converted listing media changed", err, count)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM property_media WHERE property_id='material' AND edit_batch='' AND staged_discarded=FALSE").Scan(&count); err != nil || count != 1 {
+		t.Fatal("replacement not atomic", err, count)
+	}
+	p.EditRevision = 1
+	p.RoomSequence = 4
+	if _, err := store.CommitPropertyEdit(ctx, p, "invalid-room", []string{"new"}); !errors.Is(err, domain.ErrMaterialRoomSequence) {
+		t.Fatal("invalid room accepted", err)
+	}
+	p.RoomSequence = 2
+	p.IsMaterial = false
+	if _, err := store.CommitPropertyEdit(ctx, p, "invalid-kind", []string{"new"}); !errors.Is(err, domain.ErrPropertyEditConflict) {
+		t.Fatal("material converted by editor", err)
+	}
+}
