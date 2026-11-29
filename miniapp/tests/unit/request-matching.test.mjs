@@ -21,6 +21,7 @@ test('exact custom budget and numeral aliases match; outside budget/layout/locat
 test('never matches rented, drafts, offline or materials, including zero rent handling', () => {
   const any = {location:'',layout:'',budgetMin:0,budgetMax:0}
   assert.equal(matchesRequest({...property,rentMonthly:0},any),true)
+  for (const layout of ['不限','户型不限','不限户型']) assert.equal(matchesRequest(property,{...any,layout}),true)
   for (const status of ['rented','draft','offline','published','pending_review']) assert.equal(matchesRequest({...property,status},any),false)
   assert.equal(matchesRequest({...property,isMaterial:true},any),false)
 })

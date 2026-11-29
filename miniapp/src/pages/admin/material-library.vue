@@ -26,6 +26,9 @@ import { refreshCurrentSession, startSessionKeepAlive } from "../../auth/refresh
 import { defaultListingTitleFields, listingTagValue, uniqueListingTags } from "../../utils/listing-title";
 
 import { normalizeCommunityName } from "../../utils/community-name";
+import { usePagePresentation } from "../../utils/presentation";
+
+const { presentation, pageStyle, loadPresentation } = usePagePresentation("adminMaterialLibrary", "房源素材库", "按小区和户型整理，随时转为房源草稿。");
 
 const pricePreferenceKey = "xiaopi_material_show_rent";
 const showPrice = ref(uni.getStorageSync(pricePreferenceKey) === true);
@@ -224,7 +227,7 @@ const refresh = async () => {
   loading.value = true;
   try {
     const [kinds, items, config, directory, locations, plans, properties] = await Promise.all([
-      getMaterialCategories(), listMaterialLibrary(), getPublicConfig().catch(() => null),
+      getMaterialCategories(), listMaterialLibrary(), loadPresentation(),
       request<Record<string, number>>("/v1/admin/doorplates").catch(() => ({})),
       request<Record<string, { address: string; latitude: number; longitude: number }>>("/v1/admin/community-locations").catch(() => ({})),
       request<Record<string, { community?: string }>>("/v1/admin/doorplate-plans").catch(() => ({})),
@@ -711,8 +714,8 @@ const convert = (item: Property) => {
 </script>
 
 <template>
-  <view class="material-page">
-    <view class="page-head"><view><strong>房源素材库</strong><small>按小区和户型整理，随时转为房源草稿。</small></view><button :disabled="saving" @click="formOpen ? closeEntry() : openEntry()">{{ formOpen ? (draftId ? "退出录入" : "收起") : "＋ 新增素材" }}</button></view>
+  <view class="material-page" :style="pageStyle">
+    <view class="page-head"><view><strong>{{ presentation.title }}</strong><small>{{ presentation.subtitle }}</small></view><button :disabled="saving" @click="formOpen ? closeEntry() : openEntry()">{{ formOpen ? (draftId ? "退出录入" : "收起") : "＋ 新增素材" }}</button></view>
 
     <view class="summary-row"><view><strong>{{ materials.length }}</strong><text>素材</text></view><view><strong>{{ categories.length }}</strong><text>分类</text></view><view><strong>{{ materials.reduce((sum, item) => sum + (item.media?.length || 0), 0) }}</strong><text>媒体</text></view></view>
 

@@ -217,7 +217,7 @@ function copyText(fallback: string) { return presentation.value?.copy?.[fallback
         ><view class="muted info">{{ item.location || '地区待确认' }} · {{ item.layout || '户型不限' }}</view
         ><view class="property-meta"><text>¥ {{ item.budgetMin || 0 }}–{{ item.budgetMax || '不限' }} / 月</text><text>{{ item.moveInDate || '入住时间待定' }}</text></view
         ><view v-if="item.note" class="note">{{ item.note }}</view
-        ><view class="actions"><button :disabled="!item.phone" @click="contactLead(item.phone)">{{ item.phone ? "联系客户" : "手机号待补" }}</button><button :disabled="!canFollowUp(item.status)" @click="followUp('request', String(item.id), item.status, item.followUpNote)">{{ canFollowUp(item.status) ? "标记已联系" : statusLabel(item.status) }}</button><button class="primary" @click="matchRequest(item)">匹配房源</button></view
+        ><view class="actions"><button :disabled="!item.phone" @click="contactLead(item.phone)">{{ item.phone ? "联系客户" : "手机号待补" }}</button><button :disabled="!canFollowUp(item.status)" @click="followUp('request', String(item.id), item.status, item.followUpNote)">{{ canFollowUp(item.status) ? "标记已联系" : statusLabel(item.status) }}</button><button :id="`match-request-${item.id}`" class="primary" @click="matchRequest(item)">匹配房源</button></view
         ></view
       ><view v-if="!tabFailed && !requests.length" class="empty muted">{{ copyText("暂无客户需求") }}</view
       ></template

@@ -14,7 +14,7 @@ export function matchesRequest(property: MatchProperty, filter: RequestMatchFilt
   const location = clean(filter.location);
   if (location && ![property.community, property.location, property.areaLabel].some(value => clean(value || "").includes(location))) return false;
   const layout = clean(filter.layout);
-  if (!layout || layout === "不限") return true;
+  if (!layout || ["不限", "户型不限", "不限户型"].includes(layout)) return true;
   const actual = clean(property.wholeLayout || property.layout || "");
   const rooms = layout.match(/(\d+)室/), halls = layout.match(/(\d+)厅/);
   if (rooms && Number(actual.match(/(\d+)室/)?.[1]) !== Number(rooms[1])) return false;

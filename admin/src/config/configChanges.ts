@@ -31,6 +31,10 @@ export function configChanges(before: PublicConfig, after: PublicConfig): Config
  const walk=(a:any,b:any,path:string[])=>{
   if(same(a,b))return
   if(path[path.length - 1]==='copy'&&!Object.keys(a||{}).length&&!Object.keys(b||{}).length)return
+  if(path[path.length - 1]==='copy'){
+   for(const key of new Set([...Object.keys(a||{}),...Object.keys(b||{})]))walk(a?.[key],b?.[key],[...path,key])
+   return
+  }
   if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){for(const key of new Set([...Object.keys(a),...Object.keys(b)]))walk(a[key],b[key],[...path,key]);return}
   const page=path[0]==='pagePresentations'?path[1]:'global'
   const label=path[0]==='pagePresentations'&&path[2]==='copy'?path[3]:path.map(k=>titles[k]||pagePresentationOptions.find(p=>p.key===k)?.label||k).join(' / ')

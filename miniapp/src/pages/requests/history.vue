@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { returnToMyPage } from "../../utils/permission-redirect";
 import { usePagePresentation } from "../../utils/presentation";
-const { presentation, loadPresentation } = usePagePresentation("requestHistory", "我的找房记录", "预约、订阅和找房需求都会保留在这里");
+const { presentation, loadPresentation, pageStyle } = usePagePresentation("requestHistory", "我的找房记录", "预约、订阅和找房需求都会保留在这里");
 import { watchPostEffect } from "vue";
 import { permissionAudit } from "../../utils/permission-audit";
 import { onShow } from "@dcloudio/uni-app";
@@ -66,7 +66,7 @@ function copyText(fallback: string) { return presentation.value?.copy?.[fallback
 </script>
 
 <template>
-  <view class="page">
+  <view class="page" :style="pageStyle">
     <view class="hero"><view><text>{{ presentation.title }}</text><small>{{ presentation.subtitle }}</small></view><view class="count"><strong>{{ activeCount }}</strong><small>进行中</small></view></view>
     <view v-if="needsLogin" class="empty state"><strong>{{ copyText("登录后查看找房记录") }}</strong><text>{{ copyText("预约和找房需求会保存在你的微信账号中。") }}</text><button @click="goLogin">微信登录</button></view>
     <view v-else-if="loading" class="empty state"><text>正在加载找房记录…</text></view>

@@ -84,11 +84,9 @@ export const pageCopyGroups: Record<string, PageCopyGroup[]> = {
       "label": "找房入口",
       "fields": [
         "我的找房",
-        "常用服务",
         "无需登录",
         "登录后查看",
         "提交时登录",
-        "我的预约与找房记录",
         "有房源想推荐？"
       ]
     },
@@ -102,15 +100,6 @@ export const pageCopyGroups: Record<string, PageCopyGroup[]> = {
         "关注记录会同步到你的微信账号",
         "登录后查看足迹",
         "登录后可查看最近浏览过的房源"
-      ]
-    },
-    {
-      "key": "notes-3",
-      "label": "运营入口",
-      "fields": [
-        "发布可租房源",
-        "查看和编辑房源",
-        "预约与找房需求"
       ]
     }
   ],
@@ -215,14 +204,6 @@ export const pageCopyGroups: Record<string, PageCopyGroup[]> = {
   ],
   "adminWorkbench": [
     {
-      "key": "notes-0",
-      "label": "房源管理说明",
-      "fields": [
-        "房源列表与管理操作已统一到「房源」页",
-        "可在统一列表中搜索、筛选、编辑、复制、更新状态或删除房源。"
-      ]
-    },
-    {
       "key": "notes-1",
       "label": "线索、需求与意向",
       "fields": [
@@ -240,14 +221,6 @@ export const pageCopyGroups: Record<string, PageCopyGroup[]> = {
       "fields": [
         "完善房源信息",
         "开始录入房源"
-      ]
-    },
-    {
-      "key": "notes-1",
-      "label": "位置门牌",
-      "fields": [
-        "输入小区名称、街道或写字楼",
-        "选择小区后自动回填，可补充门牌信息"
       ]
     },
     {

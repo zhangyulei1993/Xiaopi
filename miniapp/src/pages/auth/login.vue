@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { refreshCurrentSession } from "../../auth/refresh-session";
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { clearSession, getSession, saveSession } from '../../auth/session'
 import { API_ORIGIN, safeUploadUrl, resetReauthentication } from '../../api/client'
 import { getWechatUserProfile, temporaryLogin, testAccessLogin, updateWechatUserProfile, wechatLogin } from '../../api/properties'
@@ -19,13 +19,15 @@ const loginReason = ref('登录后可同步关注、足迹与找房进度')
 const brandName = ref('小皮租房')
 const testLoginEnabled = import.meta.env.VITE_TEST_LOGIN_ENABLED === 'true'
 const { presentation, loadPresentation, pageStyle } = usePagePresentation('authLogin', '登录小皮', '登录后管理你的找房进度')
+const loginTitle = computed(() => !presentation.value.title || ['微信登录', '登录小皮'].includes(presentation.value.title) ? '访问码登录' : presentation.value.title)
+const loginSubtitle = computed(() => !presentation.value.subtitle || ['登录后管理你的找房服务', '登录后管理你的找房进度'].includes(presentation.value.subtitle) ? '使用手机号和访问码继续' : presentation.value.subtitle)
 
 const loginCopy = (fallback: string) => presentation.value.copy?.[fallback] || fallback
 
 onLoad(async (query) => {
 	resetReauthentication()
   const config = await loadPresentation()
-  uni.setNavigationBarTitle({ title: '登录' })
+  uni.setNavigationBarTitle({ title: loginTitle.value })
   brandName.value = config?.heroTitle || brandName.value
   const reason = String(query?.reason || '')
   loginReason.value = loginCopy(['favorite', 'favorites'].includes(reason) ? '登录后查看并同步你的关注房源' : reason === 'footprints' ? '登录后查看最近浏览过的房源' : reason === 'area_subscription' ? '登录后预约该片区新房源' : reason === 'requests' ? '登录后查看你的预约与找房记录' : reason === 'expired' ? '登录状态已过期，请重新登录后继续' : '登录后可同步关注、足迹与找房进度')
@@ -173,7 +175,7 @@ const saveProfileAndEnter = async () => {
 
 <template>
   <view class="page" :style="pageStyle">
-    <view class="login-hero"><view class="brand-mark"><text>小</text><i></i></view><view class="hero-kicker">{{ brandName }}</view><view class="hero-title">访问码登录</view><text>使用手机号和访问码继续</text></view>
+    <view class="login-hero"><view class="brand-mark"><text>小</text><i></i></view><view class="hero-kicker">{{ brandName }}</view><view class="hero-title">{{ loginTitle }}</view><text>{{ loginSubtitle }}</text></view>
     <view class="card login-card">
       <view class="login-title"><view><strong>手机号与访问码</strong><text>{{ loginReason }}</text></view></view>
       <view class="test-login-panel">

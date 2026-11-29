@@ -3249,7 +3249,7 @@ function setPageCopy(field: string, value: string) {
                     </div>
                   </template>
                   <template v-else-if="canvasDataState === 'normal' && configPage === 'authLogin'">
-                    <div class="preview-login-hero"><div class="preview-login-mark">小</div><small>{{ publicConfig.heroTitle || '小皮租房' }}</small><strong>访问码登录</strong><p>使用手机号和访问码继续</p></div>
+                    <div class="preview-login-hero"><div class="preview-login-mark">小</div><small>{{ publicConfig.heroTitle || '小皮租房' }}</small><strong>{{ !publicConfig.pagePresentations.authLogin.title || ['微信登录', '登录小皮'].includes(publicConfig.pagePresentations.authLogin.title) ? '访问码登录' : publicConfig.pagePresentations.authLogin.title }}</strong><p>{{ !publicConfig.pagePresentations.authLogin.subtitle || ['登录后管理你的找房服务', '登录后管理你的找房进度'].includes(publicConfig.pagePresentations.authLogin.subtitle) ? '使用手机号和访问码继续' : publicConfig.pagePresentations.authLogin.subtitle }}</p></div>
                     <form class="preview-login-card canvas-form" @submit.prevent="submitCanvasPreview">
                       <header><div><b>手机号与访问码</b><span>{{ previewLoginReason || '登录后可同步关注、足迹与找房进度' }}</span></div></header>
                       <div class="preview-login-credentials"><label>手机号<input v-model="canvasLoginPhone" inputmode="tel" placeholder="手机号"></label><label>访问码<input v-model="canvasLoginAccessCode" inputmode="numeric" maxlength="6" placeholder="6 位数字"></label></div>
