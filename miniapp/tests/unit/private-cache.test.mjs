@@ -74,3 +74,28 @@ for (const [page, hook, roles] of [
     if (hook==='onLoad') assert.ok(events.some(([event,url])=>event==='navigation' && url==='/pages/me/index'))
   })
 }
+
+test('avatar crop is single-use and rejects a different account', () => {
+  const storage = new Map()
+  let account = 'qa-a'
+  const source = fs.readFileSync(new URL('../../src/auth/avatar-crop-cache.ts', import.meta.url), 'utf8')
+  const js = ts.transpile(source.replace(/^import .*$/m, '').replaceAll('export function', 'function'))
+  const context = vm.createContext({
+    sessionAccount: () => account,
+    uni: {
+      setStorageSync: (key, value) => storage.set(key, value),
+      getStorageSync: key => storage.get(key),
+      removeStorageSync: key => storage.delete(key),
+    },
+  })
+  vm.runInContext(js + ';globalThis.store = storeAvatarCropValue;globalThis.take = takeAvatarCropValue;', context)
+  const key = 'xiaopi-avatar-crop-result'
+  context.store(key, 'qa-a', 'own-image')
+  assert.equal(context.take(key), 'own-image')
+  assert.equal(context.take(key), undefined)
+  context.store(key, 'qa-a', 'old-image')
+  account = 'qa-b'
+  assert.equal(context.take(key), undefined)
+  context.store(key, 'qa-a', 'late-image')
+  assert.equal(storage.has(key), false)
+})

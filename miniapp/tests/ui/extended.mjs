@@ -3,11 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { makeFixturePng } from './pixels.mjs'
 
-export async function runExtended({ state, cli, el, open, evaluate, run, out, db, waitForPage, retryOnly }) {
+export async function runExtended({ state, cli, el, open, evaluate, run, out, db, waitForPage, retryOnly, fixture }) {
   const listing = 'pages/properties/index'
   const detail = 'pages/properties/detail'
   const form = 'pages/requests/index'
-  const id = 'qa-property-1'
+  const id = fixture?.id || 'qa-property-1'
   const api = 'xiaopi-miniapp-test-api-test-1'
   const mediaId = 'qa-ui-visual-media'
   const mediaPath = '/workspace/backend/uploads/qa-ui-visual.png'
@@ -84,7 +84,7 @@ export async function runExtended({ state, cli, el, open, evaluate, run, out, db
   assert.equal(favoriteCount(),'0')
   try {
     await state('favorite-added',listing,heart+'.active',[[heart+'.active',true]],{
-      setup:async()=>{ open(listing); await waitForPage(listing,heart); tap(heart) },verify:()=>assert.equal(favoriteCount(),'1'),
+      setup:async()=>{ open(listing); if (fixture) el('input','.search input',['--value',fixture.search]); await waitForPage(listing,heart); tap(heart) },verify:()=>assert.equal(favoriteCount(),'1'),
     })
     await state('favorite-list',listing,'.masonry-property',[[heart+'.active',true],['.property-listing-title',true]],{
       setup:async()=>{ await waitForPage(listing,heart+'.active'); el('tap',favoriteFilter) },text:[[favoriteFilter,/只看已关注/],['.property-listing-title',/TEST Community A/]],

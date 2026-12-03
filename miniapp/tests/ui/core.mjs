@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { enterSuiteLock, suiteChildOptions } from '../suite-lock.mjs'
 import { fileURLToPath } from 'node:url'
@@ -32,6 +32,20 @@ fs.mkdirSync(out, { recursive:true })
 let label = 'preflight'
 let sequence = 0
 let metadata
+let captureFixture
+function fixtureSQL(sql) {
+  return run('docker', ['exec', 'xiaopi-miniapp-test-mysql-test-1', 'sh', '-ec',
+    '[ "$MYSQL_DATABASE" = xiaopi_miniapp_test ] && MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -u"$MYSQL_USER" -N "$MYSQL_DATABASE" -e "$1"', 'sh', sql])
+}
+function createCaptureFixture() {
+  const id = randomUUID()
+  const search = 'TEST Community A ' + id.slice(0, 8)
+  fixtureSQL(`INSERT INTO properties (id,title,community,location,layout,rent_monthly,description,status,owner_id)
+    VALUES ('${id}','TEST Listing A','${search}','TEST Address','1bd',1800,'','available','qa-admin')`)
+  captureFixture = id
+  return { id, search }
+}
+
 
 function run(command, args, retry = false) {
   const result = spawnSync(command, args, { cwd:root, ...suiteChildOptions(suiteLock), encoding:'utf8', timeout:30000, maxBuffer:8*1024*1024 })
@@ -79,13 +93,21 @@ async function waitForPage(route, selector) {
 }
 
 function allowed({detail}) {
-  if (extended && detail.url === 'http://127.0.0.1:18083/api/v1/favorites/qa-property-1' &&
+  if (extended && detail.url === 'http://127.0.0.1:18083/api/v1/favorites/' + (captureFixture || 'qa-property-1') &&
       ['PUT','DELETE'].includes(detail.method) && [undefined,200,204].includes(detail.status)) return true
   if (extended && detail.url === 'http://127.0.0.1:18083/uploads/qa-ui-visual.png' &&
       detail.method === 'GET' && [undefined,200,304].includes(detail.status)) return true
   if (classify(detail) !== 'FAIL') return true
+  if (captureFixture && detail.method === 'POST' &&
+      detail.url === 'http://127.0.0.1:18083/api/v1/footprints/' + captureFixture &&
+      [undefined,200,201].includes(detail.status)) return true
   return detail.method === 'POST' &&
-    ['http://127.0.0.1:18083/api/v1/auth/wechat/login','http://127.0.0.1:18083/api/v1/footprints/qa-property-1'].includes(detail.url) &&
+    [
+      'http://127.0.0.1:18083/api/v1/auth/wechat/login',
+      'http://127.0.0.1:18083/api/v1/auth/test-access/login',
+      'http://127.0.0.1:18083/api/v1/auth/refresh',
+      'http://127.0.0.1:18083/api/v1/footprints/qa-property-1',
+    ].includes(detail.url) &&
     [undefined,200,201].includes(detail.status)
 }
 async function state(name, route, ready, nodes, options = {}) {
@@ -148,7 +170,7 @@ async function state(name, route, ready, nodes, options = {}) {
     const probes = [
       ['console','get_simulator_console','grep -iE "error|exception|fail"'],
       ['network','get_simulator_network','grep -n HTTP_REQUEST'],
-      ['network-errors','get_simulator_network','grep -n -E "HTTP_RESPONSE.*status[^0-9]*[45][0-9]{2}"'],
+      ['network-errors','get_simulator_network',String.raw`grep -n -E '"type":"HTTP_RESPONSE","detail":\{[^}]*"status":[[:space:]]*[45][0-9]{2},'`],
     ]
     for (const [kind,tool,pattern] of probes) {
       try {
@@ -220,11 +242,12 @@ try {
     const retryOnly = process.argv.includes('--failed-seven')
     const selection = new Set(['horizontal-form','detail-with-image','favorite-added','favorite-list','favorite-removed','admin-appointment-list','admin-appointment-scroll'])
     await runExtended({ state:retryOnly ? (...args)=>selection.has(args[0]) && state(...args) : state,
-      cli, el, open, waitForPage, evaluate, run, out, db, retryOnly })
+      cli, el, open, waitForPage, evaluate, run, out, db, retryOnly, fixture: capture ? createCaptureFixture() : undefined })
   } else {
   await state('home','pages/home/index','.home-masonry-card',[['.hero-search',true]],{absent:'.home-state'})
   if (!homeOnly) {
-  await state('list-data','pages/properties/index','.masonry-property',[['.property-listing-title',true],['.masonry-property .favorite',true],['.masonry-property .price',true]],{setup:()=>open('pages/properties/index'),text:[['.property-listing-title',/TEST Community A/],['.masonry-property .price',/1800/]]})
+  const fixtureSearch = capture ? createCaptureFixture().search : ''
+  await state('list-data','pages/properties/index','.masonry-property',[['.property-listing-title',true],['.masonry-property .favorite',true],['.masonry-property .price',true]],{setup:()=>{ open('pages/properties/index'); if (fixtureSearch) el('input','.search input',['--value',fixtureSearch]) },text:[['.property-listing-title',/TEST Community A/],['.masonry-property .price',/1800/]]})
   await state('list-empty','pages/properties/index','.favorites-empty',[['.favorites-empty',true]],{setup:()=>{
     el('tap','.favorite-filter')
     el('size','.favorite-filter.active')
@@ -249,7 +272,7 @@ try {
     }
   })
   await state('list-return','pages/properties/index','.masonry-property',[['.property-listing-title',true]],{
-    setup:()=>el('tap','.detail-media-back'),absent:'.favorite-filter.active',text:[['.property-listing-title',/TEST Community A/]]
+    setup:()=>el('tap','.detail-scrolled-back'),absent:'.favorite-filter.active',text:[['.property-listing-title',/TEST Community A/]]
   })
   }
   }
@@ -258,6 +281,16 @@ try {
     : 'FAIL'
 } catch (error) { report.error = error.message }
 finally {
+  if (captureFixture) {
+    try {
+      fixtureSQL(`DELETE FROM user_footprints WHERE property_id='${captureFixture}';
+        DELETE FROM property_favorites WHERE property_id='${captureFixture}';
+        DELETE FROM properties WHERE id='${captureFixture}' AND owner_id='qa-admin';`)
+    } catch (error) {
+      report.status = 'FAIL'
+      report.error = 'Capture fixture cleanup failed: ' + error.message
+    }
+  }
   report.durationMs = Date.now()-started
   fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(report,null,2)+'\n')
   const lines = ['# UI 质量检测','',report.status+' · '+report.durationMs+' ms',

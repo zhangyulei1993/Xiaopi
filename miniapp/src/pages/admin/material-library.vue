@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { supportsUploadPath, uploadImageFormatHint, uploadVideoFormatHint } from "../../utils/upload-media-format";
 import { returnToMyPage } from "../../utils/permission-redirect";
 import { useForegroundUpload } from "../../utils/foreground-upload";
 import { onHide, onShow, onLoad } from "@dcloudio/uni-app";
@@ -80,6 +81,8 @@ const materialArea = ref("");
 let requestedEditId = "";
 let editBatch = "";
 let editBaseline = "";
+let originalLayoutControls = "";
+let originalFloorControl = "";
 let editOwner = "";
 const frozenEdit = ref<Parameters<typeof updateProperty>[0] | null>(null);
 onLoad(options => { requestedEditId = String(options?.editId || ""); });
@@ -99,6 +102,7 @@ let createKey = "";
 const createSnapshot = ref<Parameters<typeof createMaterial>[0] | null>(null);
 const uploadedMedia = ref<PropertyMedia[]>([]);
 const uploadProgress = ref("");
+const entryLocked = computed(() => saving.value || Boolean(createSnapshot.value || frozenEdit.value));
 const categoryManagerOpen = ref(false);
 const categoryActionOpen = ref(false);
 const categoryActionName = ref("");
@@ -137,18 +141,8 @@ const toggleMaterialAmenity = (name: string) => {
     : [...materialAmenities.value, name];
 };
 
-const mediaPathExtension = (path: string) => {
-  const cleanPath = path.split(/[?#]/u, 1)[0];
-  const dot = cleanPath.lastIndexOf(".");
-  return dot > cleanPath.lastIndexOf("/") ? cleanPath.slice(dot + 1).toLowerCase() : "";
-};
-const mediaFileMatches = (file: ChosenMediaFile, expected: PendingMedia["type"]) => {
-  const extension = mediaPathExtension(file.tempFilePath);
-  const imageExtensions = new Set(["jpg", "jpeg", "png", "webp", "gif", "bmp"]);
-  const videoExtensions = new Set(["mp4", "mov", "m4v", "3gp", "avi", "mkv"]);
-  const allowedExtensions = expected === "image" ? imageExtensions : videoExtensions;
-  return file.fileType === expected && (!extension || allowedExtensions.has(extension));
-};
+const mediaFileMatches = (file: ChosenMediaFile, expected: PendingMedia["type"]) =>
+  (!file.fileType || file.fileType === expected) && supportsUploadPath(file.tempFilePath, expected);
 
 const stripBuildingSuffix = (value: string) => value.trim()
   .replace(/(?:[-—·\s]*[0-9０-９零〇一二两三四五六七八九十百廿]+(?:[-—·][0-9０-９零〇一二两三四五六七八九十百廿]+)?\s*(?:单元|室))$/iu, "")
@@ -460,7 +454,7 @@ const chooseImages = () => {
       const supported = typedFiles.filter(file => mediaFileMatches(file, "image"));
       const accepted = supported.filter(file => file.size <= maxImageBytes);
       pendingMedia.value.push(...accepted.map(file => ({ path: file.tempFilePath, type: "image" as const })));
-      if (supported.length < typedFiles.length) uni.showToast({ title: "只能选择 JPG、PNG、WEBP 等图片", icon: "none" });
+      if (supported.length < typedFiles.length) uni.showToast({ title: uploadImageFormatHint, icon: "none" });
       else if (accepted.length < supported.length) uni.showToast({ title: "单张图片不能超过 10MB", icon: "none" });
     },
     fail: error => { if (!String(error.errMsg || "").includes("cancel")) uni.showToast({ title: "选择图片失败", icon: "none" }); },
@@ -473,11 +467,12 @@ const chooseVideo = () => {
     mediaType: ["video"],
     sourceType: ["album", "camera"],
     maxDuration: 60,
+    sizeType: ["compressed"],
     success: result => {
       const file = result.tempFiles[0] as ChosenMediaFile | undefined;
       if (!file) return;
       if (!mediaFileMatches(file, "video")) {
-        uni.showToast({ title: "请选择 MP4、MOV 等视频文件", icon: "none" });
+        uni.showModal({ title: "视频格式不支持", content: uploadVideoFormatHint, showCancel: false });
         return;
       }
       if (file.size > maxVideoBytes) {
@@ -507,6 +502,10 @@ const upload = (file: PendingMedia, propertyId: string, sort: number) => {
     header: { Authorization: `Bearer ${getSession()?.accessToken || ""}` },
     formData: { propertyId, uploadKey, editBatch: editingMaterial.value ? editBatch : "", mediaType: file.type, sort: String(sort) },
     success: response => {
+      if (response.statusCode === 415) {
+        reject(new Error(file.type === "video" ? uploadVideoFormatHint : uploadImageFormatHint));
+        return;
+      }
       try {
         const body = JSON.parse(String(response.data || "{}"));
         if (response.statusCode >= 200 && response.statusCode < 300 && body?.code === 0 && body?.data?.id) resolve(body.data as PropertyMedia);
@@ -547,6 +546,10 @@ const resetForm = () => {
   entryCategoryFixed.value = false;
 };
 const entryFingerprint = () => JSON.stringify([category.value, materialTitle.value, materialArea.value, rentMonthly.value, rentType.value, sharedRoomType.value, materialRoomCount.value, materialHallCount.value, materialHasKitchen.value, materialBathroomCount.value, materialBalconyCount.value, materialRoomSequence.value, materialFloor.value, materialAmenities.value, pendingMedia.value.map(file => [file.id, file.path])]);
+const layoutFingerprint = () => JSON.stringify([
+  rentType.value, sharedRoomType.value, materialRoomCount.value, materialHallCount.value,
+  materialHasKitchen.value, materialBathroomCount.value, materialBalconyCount.value, materialRoomSequence.value,
+]);
 const openMaterialEditor = (source: Property) => {
   resetForm();
   editingMaterial.value = source;
@@ -559,7 +562,11 @@ const openMaterialEditor = (source: Property) => {
   rentType.value = source.rentType === "合租" ? "合租" : "整租";
   sharedRoomType.value = source.rentType === "合租" ? source.layout || "主卧" : "主卧";
   const layout = source.rentType === "合租" ? source.wholeLayout : source.layout;
-  const count = (unit: string, fallback: number) => Number(String(layout || "").match(new RegExp(`(\\d+)${unit}`))?.[1] ?? fallback);
+  const chineseCounts: Record<string, number> = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const count = (unit: string, fallback: number) => {
+    const value = String(layout || "").match(new RegExp(`(\\d+|[零一二两三四五六七八九])\\s*${unit}`))?.[1];
+    return value === undefined ? fallback : chineseCounts[value] ?? Number(value);
+  };
   materialRoomCount.value = Math.max(1, Math.min(9, count("室", 1)));
   materialHallCount.value = count("厅", 0);
   materialHasKitchen.value = count("厨", 0) > 0;
@@ -569,6 +576,8 @@ const openMaterialEditor = (source: Property) => {
   materialFloor.value = String(source.floorInfo || "").match(/\d+/)?.[0] || "";
   materialAmenities.value = (source.description.match(/配套设施[：:]([^\n]*)/)?.[1] || "").split("、").filter(Boolean);
   pendingMedia.value = (source.media || []).map(media => ({ id: media.id, path: mediaUrl(media.url), type: media.type as "image" | "video" }));
+  originalLayoutControls = layoutFingerprint();
+  originalFloorControl = materialFloor.value;
   editBaseline = entryFingerprint();
   formOpen.value = true;
   uni.setNavigationBarTitle({ title: "编辑素材" });
@@ -596,10 +605,13 @@ const saveEditedMaterial = async () => {
       frozenEdit.value = { ...source, isMaterial: true, title: materialTitle.value.trim() || category.value,
         materialCategory: category.value, community: moved ? category.value : source.community,
         ...(moved ? { location: location?.address || category.value, latitude: location?.latitude || 0, longitude: location?.longitude || 0 } : {}),
-        rentType: rentType.value, layout: rentType.value === "合租" ? sharedRoomType.value : materialLayoutText.value,
-        wholeLayout: rentType.value === "合租" ? materialLayoutText.value : "",
-        roomSequence: rentType.value === "合租" ? Math.min(materialRoomSequence.value, materialRoomCount.value) : 0,
-        floorInfo: materialFloor.value ? `${Number(materialFloor.value)}楼` : "", rentMonthly: Math.max(0, Number(rentMonthly.value) || 0), areaSqm: Math.max(0, Number(materialArea.value) || 0),
+        ...(layoutFingerprint() !== originalLayoutControls ? {
+          rentType: rentType.value,
+          layout: rentType.value === "合租" ? sharedRoomType.value : materialLayoutText.value,
+          wholeLayout: rentType.value === "合租" ? materialLayoutText.value : "",
+          roomSequence: rentType.value === "合租" ? Math.min(materialRoomSequence.value, materialRoomCount.value) : 0,
+        } : {}),
+        floorInfo: materialFloor.value === originalFloorControl ? source.floorInfo : materialFloor.value ? `${Number(materialFloor.value)}楼` : "", rentMonthly: Math.max(0, Number(rentMonthly.value) || 0), areaSqm: Math.max(0, Number(materialArea.value) || 0),
         description: [materialAmenities.value.length ? `配套设施：${materialAmenities.value.join("、")}` : "", notes].filter(Boolean).join("\n"), editBatch };
     }
     for (let index = 0; index < pendingMedia.value.length; index++) {
@@ -826,42 +838,42 @@ const convert = (item: Property) => {
       <view class="card-heading"><strong>{{ editingMaterial ? "编辑素材" : "新增素材" }}</strong><text>{{ editingMaterial?.convertedPropertyId ? "仅修改素材，不影响已转房源" : "发布时再补全信息" }}</text></view>
       <view v-if="entryCategoryFixed && category" class="community-select-control fixed-category"><view><strong>{{ category }}</strong><small>当前分类 · 素材已归入该小区分类</small></view><text>已选分类</text></view>
       <view v-else class="community-select-control" @click="!saving && !createSnapshot && !frozenEdit && !draftId && openCommunityPicker()"><view><strong>{{ category || "选择分类" }}</strong><small>{{ category ? (selectedCommunityLocation?.address || "位置待补") : "分类按小区归属 · 可从已有分类中选择" }}</small></view><text>{{ draftId ? "已关联" : category ? "更换 ›" : "选择 ›" }}</text></view>
-      <view class="media-picker-row"><button class="choose-image-button" :disabled="saving || (!!createSnapshot || !!frozenEdit) || !!draftId || imageCount >= 9" @click="chooseImages">＋ 图片 <small>{{ imageCount }}/9</small></button><button class="choose-video-button" :disabled="saving || (!!createSnapshot || !!frozenEdit) || !!draftId || hasVideo" @click="chooseVideo">＋ 视频 <small>{{ hasVideo ? 1 : 0 }}/1</small></button><text>图片 ≤10MB，视频 ≤40MB / 60秒</text></view>
+      <view class="media-picker-row"><button class="choose-image-button" :disabled="entryLocked || !!draftId || imageCount >= 9" @click="chooseImages">＋ 图片 <small>{{ imageCount }}/9</small></button><button class="choose-video-button" :disabled="entryLocked || !!draftId || hasVideo" @click="chooseVideo">＋ 视频 <small>{{ hasVideo ? 1 : 0 }}/1</small></button><text>图片 JPG / PNG / WebP ≤10MB，视频 ≤40MB / 60秒</text></view>
       <view v-if="pendingMedia.length" class="pending-media"><view v-for="(media, index) in pendingMedia" :key="media.id || media.path" class="pending-item"><image v-if="media.type === 'image'" :src="media.path" mode="aspectFill" @click="previewPendingImage(media.path)"/><view v-else class="video-pending"><video :src="media.path" controls object-fit="cover" :show-fullscreen-btn="false"/></view><button v-if="!saving && !createSnapshot && !frozenEdit && !draftId" @click="pendingMedia.splice(index, 1)">×</button></view></view>
-      <view class="material-basic" :class="{ 'entry-locked': saving || (!!createSnapshot || !!frozenEdit) }">
+      <view class="material-basic" :class="{ 'entry-locked': entryLocked }">
         <view class="form-row">
           <text>出租方式</text>
           <view class="material-rent-types">
-            <button :disabled="saving || (!!createSnapshot || !!frozenEdit)" :class="{ active: rentType === '整租' }" @click="rentType = '整租'">整租</button>
-            <button :disabled="saving || (!!createSnapshot || !!frozenEdit)" :class="{ active: rentType === '合租' }" @click="rentType = '合租'">合租</button>
+            <button :disabled="entryLocked" :class="{ active: rentType === '整租' }" @click="rentType = '整租'">整租</button>
+            <button :disabled="entryLocked" :class="{ active: rentType === '合租' }" @click="rentType = '合租'">合租</button>
           </view>
         </view>
         <view class="material-layout-settings">
           <view class="material-field-title">{{ rentType === "合租" ? "整套户型" : "房屋户型" }}</view>
-          <view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="count in [1,2,3,4,5,6,7,8,9]" :key="count" :data-room-count="count" :class="{ active: materialRoomCount === count }" @click="materialRoomCount = count; materialRoomSequence = Math.min(materialRoomSequence, count)">{{ `${count}室` }}</button></view>
+          <view class="material-choice-row"><button :disabled="entryLocked" v-for="count in [1,2,3,4,5,6,7,8,9]" :key="count" :data-room-count="count" :class="{ active: materialRoomCount === count }" @click="materialRoomCount = count; materialRoomSequence = Math.min(materialRoomSequence, count)">{{ `${count}室` }}</button></view>
           <view class="material-choice-grid">
-            <view><text>客厅</text><view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="count in [0,1,2,3]" :key="count" :class="{ active: materialHallCount === count }" @click="materialHallCount = count">{{ count ? `${count}厅` : "无" }}</button></view></view>
-            <view><text>厨房</text><view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" :class="{ active: materialHasKitchen }" @click="materialHasKitchen = true">有</button><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" :class="{ active: !materialHasKitchen }" @click="materialHasKitchen = false">无</button></view></view>
-            <view><text>卫生间</text><view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="count in [1,2,3,4]" :key="count" :class="{ active: materialBathroomCount === count }" @click="materialBathroomCount = count">{{ count }}个</button></view></view>
-            <view><text>阳台</text><view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="count in [0,1,2,3,4]" :key="count" :class="{ active: materialBalconyCount === count }" @click="materialBalconyCount = count">{{ count ? `${count}个` : "无" }}</button></view></view>
+            <view><text>客厅</text><view class="material-choice-row"><button :disabled="entryLocked" v-for="count in [0,1,2,3]" :key="count" :class="{ active: materialHallCount === count }" @click="materialHallCount = count">{{ count ? `${count}厅` : "无" }}</button></view></view>
+            <view><text>厨房</text><view class="material-choice-row"><button :disabled="entryLocked" :class="{ active: materialHasKitchen }" @click="materialHasKitchen = true">有</button><button :disabled="entryLocked" :class="{ active: !materialHasKitchen }" @click="materialHasKitchen = false">无</button></view></view>
+            <view><text>卫生间</text><view class="material-choice-row"><button :disabled="entryLocked" v-for="count in [1,2,3,4]" :key="count" :class="{ active: materialBathroomCount === count }" @click="materialBathroomCount = count">{{ count }}个</button></view></view>
+            <view><text>阳台</text><view class="material-choice-row"><button :disabled="entryLocked" v-for="count in [0,1,2,3,4]" :key="count" :class="{ active: materialBalconyCount === count }" @click="materialBalconyCount = count">{{ count ? `${count}个` : "无" }}</button></view></view>
           </view>
         </view>
         <view v-if="rentType === '合租'" class="material-layout-settings">
           <view class="material-field-title">出租房型</view>
-          <view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="room in ['主卧','次卧','单间','床位']" :key="room" :class="{ active: sharedRoomType === room }" @click="sharedRoomType = room">{{ room }}</button></view>
+          <view class="material-choice-row"><button :disabled="entryLocked" v-for="room in ['主卧','次卧','单间','床位']" :key="room" :class="{ active: sharedRoomType === room }" @click="sharedRoomType = room">{{ room }}</button></view>
           <view class="material-field-title room-sequence-title">房间序号 <small>选填</small></view>
-          <view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" :class="{ active: !materialRoomSequence }" @click="materialRoomSequence = 0">不指定</button><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="number in Math.min(materialRoomCount, 9)" :key="number" :class="{ active: materialRoomSequence === number }" @click="materialRoomSequence = number">{{ number }}号房</button></view>
+          <view class="material-choice-row"><button :disabled="entryLocked" :class="{ active: !materialRoomSequence }" @click="materialRoomSequence = 0">不指定</button><button :disabled="entryLocked" v-for="number in Math.min(materialRoomCount, 9)" :key="number" :class="{ active: materialRoomSequence === number }" @click="materialRoomSequence = number">{{ number }}号房</button></view>
         </view>
         <view class="material-field-pair">
-          <label>楼层 <small>选填</small><view class="material-floor-input"><input :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-model="materialFloor" type="number" maxlength="2" placeholder="输入楼层" /><text>楼</text></view></label>
-          <label>月租 <input :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-model="rentMonthly" type="number" placeholder="元/月" /></label>
+          <label>楼层 <small>选填</small><view class="material-floor-input"><input :disabled="entryLocked" v-model="materialFloor" type="number" maxlength="2" placeholder="输入楼层" /><text>楼</text></view></label>
+          <label>月租 <input :disabled="entryLocked" v-model="rentMonthly" type="number" placeholder="元/月" /></label>
         </view>
         <view class="material-layout-settings">
           <view class="material-field-title">房屋设施</view>
-          <view class="material-choice-row"><button :disabled="saving || (!!createSnapshot || !!frozenEdit)" v-for="name in materialAmenityOptions" :key="name" :class="{ active: materialAmenities.includes(name) }" @click="toggleMaterialAmenity(name)">{{ name }}</button></view>
+          <view class="material-choice-row"><button :disabled="entryLocked" v-for="name in materialAmenityOptions" :key="name" :class="{ active: materialAmenities.includes(name) }" @click="toggleMaterialAmenity(name)">{{ name }}</button></view>
         </view>
       </view>
-      <view class="material-field-pair"><label>素材名称<input v-model="materialTitle" :disabled="saving || !!createSnapshot || !!frozenEdit" maxlength="60" placeholder="默认小区名" /></label><label>面积（选填）<input v-model="materialArea" :disabled="saving || !!createSnapshot || !!frozenEdit" type="digit" placeholder="㎡" /></label></view>
+      <view class="material-field-pair"><label>素材名称<input v-model="materialTitle" :disabled="entryLocked" maxlength="60" placeholder="默认小区名" /></label><label>面积（选填）<input v-model="materialArea" :disabled="entryLocked" type="digit" placeholder="㎡" /></label></view>
       <button class="save-button" :loading="saving" :disabled="saving || !pendingMedia.length" @click="saveMaterial">{{ uploadProgress || (saving ? "保存中…" : editingMaterial ? "保存修改" : draftId ? "继续保存" : "保存素材") }}</button>
     </view>
 

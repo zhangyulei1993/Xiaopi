@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storeAvatarCropValue, takeAvatarCropValue } from "../../auth/avatar-crop-cache";
 import { refreshCurrentSession } from "../../auth/refresh-session";
 import { onShow } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
@@ -6,6 +7,7 @@ import { API_ORIGIN, safeUploadUrl, resolveAssetUrl } from "../../api/client";
 import {
   clearSession,
   getSession,
+  sessionAccount,
   saveSession,
   type SessionRole,
 } from "../../auth/session";
@@ -52,9 +54,9 @@ onShow(async () => {
     savedNickname.value = profile.nickname || "";
     avatarUrl.value = profile.avatarUrl || "";
     phone.value = profile.phone || "";
-    const croppedAvatar = String(uni.getStorageSync("xiaopi-avatar-crop-result") || "");
+    const croppedAvatar = takeAvatarCropValue<string>("xiaopi-avatar-crop-result");
     if (croppedAvatar) {
-      uni.removeStorageSync("xiaopi-avatar-crop-result");
+
       uploadAvatar(croppedAvatar);
     }
   } catch {
@@ -172,16 +174,19 @@ const uploadAvatar = (path: string) => {
   });
 };
 const chooseAvatar = (event: { detail: { avatarUrl?: string } }) => {
+  const account = sessionAccount();
+  if (!account) return;
   const path = event.detail.avatarUrl;
   if (!path || isUploadingAvatar.value) return;
   uni.getImageInfo({
     src: path,
     success: (image) => {
+      if (sessionAccount() !== account) return;
       if (image.width === image.height) {
         uploadAvatar(path);
         return;
       }
-      uni.setStorageSync("xiaopi-avatar-crop-source", { path, width: image.width, height: image.height });
+      storeAvatarCropValue("xiaopi-avatar-crop-source", account, { path, width: image.width, height: image.height });
       uni.navigateTo({ url: "/pages/auth/avatar-crop" });
     },
     fail: () => uni.showToast({ title: "头像读取失败", icon: "none" }),

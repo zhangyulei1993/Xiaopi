@@ -62,7 +62,7 @@ const duplicate = await postJSON('POST', '/v1/rental-requests', tokenA, payload)
 if (duplicate.status !== 200 || duplicate.body.data?.id !== created.body.data.id) throw new Error('Appointment duplicate request did not return the existing fixture appointment')
 const mineA = await getJSON('/v1/rental-requests/mine', tokenA)
 const mineB = await getJSON('/v1/rental-requests/mine', tokenB)
-if (!mineA.body.data?.some(row => row.id === created.body.data.id && row.userId === 'qa-user-a' && row.propertyId === id) || mineB.body.data?.some(row => row.id === created.body.data.id)) throw new Error('Appointment readback or cross-user isolation failed')
+if (mineA.status !== 200 || mineB.status !== 200 || !mineA.body.data?.some(row => row.id === created.body.data.id && !Object.hasOwn(row, 'userId') && row.propertyId === id) || mineB.body.data?.some(row => row.id === created.body.data.id)) throw new Error('Appointment readback or cross-user isolation failed')
 const sql = `SELECT CONCAT(DATABASE(),'|',COUNT(*),'|',COALESCE(MAX(CONCAT(user_id,':',property_id)),'')) FROM rental_requests WHERE id='${created.body.data.id}' AND user_id='qa-user-a' AND property_id='qa-property-1';`
 const dbEvidence = db(sql)
 if (!dbEvidence.startsWith('xiaopi_miniapp_test|1|qa-user-a:qa-property-1')) throw new Error(`Test DB association verification failed: ${dbEvidence}`)

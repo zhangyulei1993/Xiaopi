@@ -217,8 +217,11 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	contentType := http.DetectContentType(buffer[:read])
+	// Phone cameras commonly produce ISO BMFF or QuickTime containers.
+	albumVideo := r.FormValue("mediaType") == "video" &&
+		(contentType == "video/mp4" || (read >= 12 && string(buffer[4:8]) == "ftyp"))
 	allowedTypes := map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "video/mp4": true}
-	if !allowedTypes[contentType] {
+	if !allowedTypes[contentType] && !albumVideo {
 		writeError(w, http.StatusUnsupportedMediaType, "only JPEG, PNG, WebP and MP4 files are supported")
 		return
 	}
@@ -255,11 +258,30 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	name := fmt.Sprintf("%d-%s", time.Now().UnixNano(), filepath.Base(header.Filename))
+	var uploadBody io.Reader = file
+	if albumVideo {
+		select {
+		case albumVideoSlots <- struct{}{}:
+		default:
+			writeError(w, http.StatusServiceUnavailable, "正在处理其他视频，请稍后重试")
+			return
+		}
+		video, cleanup, err := normalizeAlbumVideo(r.Context(), file, maxMediaUploadBytes)
+		<-albumVideoSlots
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, "视频无法处理，请选择较短的视频后重试")
+			return
+		}
+		defer cleanup()
+		uploadBody = video
+		contentType = "video/mp4"
+		name = fmt.Sprintf("%d-video.mp4", time.Now().UnixNano())
+	}
 	mediaPath := "/uploads/" + name
 	localPath := ""
 	if s.config.cosConfigured() {
 		objectKey := "media/" + time.Now().Format("2006/01/02/") + name
-		url, uploadErr := s.putCOSObject(r.Context(), objectKey, contentType, file)
+		url, uploadErr := s.putCOSObject(r.Context(), objectKey, contentType, uploadBody)
 		if uploadErr != nil {
 			writeError(w, http.StatusBadGateway, "上传 COS 失败，请稍后重试")
 			return
@@ -278,7 +300,7 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer out.Close()
-		if _, copyErr := io.Copy(out, file); copyErr != nil {
+		if _, copyErr := io.Copy(out, uploadBody); copyErr != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"code": 500, "message": copyErr.Error()})
 			return
 		}

@@ -48,12 +48,12 @@ const reviewed = {
   'api/request-url.js': '0717acf313cd34bbb238750ba2fa8d5e9598f73b560b219ce28c23f72bd8e97e',
   'api/upload-url.js': '0483e3525aa2ff158e23c90b0025c68e6af41057c0fc8d45224da815cc3cef6e',
   'api/download-url.js': '6f99afd137f889883488848e159e92386ee9289f3199d9a2b5ac60489bcb3d82',
-  'pages/admin/material-library.js': 'fc9e38da9d2132ec91e86b01ebbd2efd120070af86a668a5508e3e7eeb27bf65',
-  'pages/admin/material-detail.js': 'f6c205704978cd7a796641c38302fb6e0d53d9fcb354617d68cf5bc6e9599b8e',
-  'pages/admin/property-edit.js': '0c85b0246efc1557cba473b25f46424288b3a6a1f86fdef1144d6582c7d97e15',
-  'pages/auth/login.js': '812c854f0172ff8f793dff897bbdfa816a751cc9029120e7b1f03ab068628bba',
-  'pages/me/index.js': 'a79fabfcf21afe2d14e4131324ef2aa807d629951b8e1ffa496c343aa25cfed9',
-  'pages/properties/detail.js': 'b4790fd44d2d77b8cd60f4c3183e7cc44f3cdd76f141c9b4b699638ed0e8a574',
+  'pages/admin/material-library.js': 'ccb731aa77bc970072c4eb7c606fa53dbba0124e995290e2e6f8ab07fc8ead1d',
+  'pages/admin/material-detail.js': '853c1a0b310943eecf4638af14cbc172d880bf0e89b5ad48151697aa6da2f14d',
+  'pages/admin/property-edit.js': '658b04940f0f7a8ff67740f4eb14fa3e9f7d30c0e6b5a6ed8900d6ffca985065',
+  'pages/auth/login.js': '8effd86a4c33d5bf8c8cbd79a4d6b71b9cbad8f33c4cecbb570f1b0bc7c68df4',
+  'pages/me/index.js': '65f163f073e495c0d63bf63dc360446f386bceabcb6b3fa7eca0b5942f3ab36c',
+  'pages/properties/detail.js': '242ae6e32f73697eddf6e085523ec52f35e0096d41c0f59d95759f7520cf0e25',
 }
 
 const verified = report.buildProvenance.status === 'PASS'

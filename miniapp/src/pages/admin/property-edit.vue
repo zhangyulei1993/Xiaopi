@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { supportsUploadPath, uploadImageFormatHint, uploadVideoFormatHint } from "../../utils/upload-media-format";
 import { formatDoorplate } from "../../utils/doorplate";
 import { returnToMyPage } from "../../utils/permission-redirect";
 import { useForegroundUpload } from "../../utils/foreground-upload";
@@ -1214,6 +1215,10 @@ const processPickedMedia = async (type: "image" | "video", files: any[]) => {
   if (type === "video") {
     const video = files[0];
     if (!video) return;
+    if (!supportsUploadPath(String(video.tempFilePath || ""), "video")) {
+      uni.showModal({ title: "视频格式不支持", content: uploadVideoFormatHint, showCancel: false });
+      return;
+    }
     if (Number(video.size || 0) > MAX_VIDEO_SIZE) {
       uni.showToast({ title: "视频需小于40MB", icon: "none" });
       return;
@@ -1369,6 +1374,10 @@ const upload = (path: string, type: string, propertyId: string, sort: number, ed
       header: { Authorization: `Bearer ${getSession()?.accessToken || ""}` },
       formData: { propertyId, uploadKey, editBatch, mediaType: type, sort: String(sort) },
       success: (res) => {
+        if (res.statusCode === 415) {
+          reject(new Error(type === "video" ? uploadVideoFormatHint : uploadImageFormatHint));
+          return;
+        }
         let message = "素材上传失败";
         try {
           const body = JSON.parse(String(res.data || "{}"));

@@ -2624,3 +2624,5 @@ button, input, textarea { font: inherit; }
 .canvas-material-grid .canvas-material-card footer{flex-wrap:wrap;gap:3px;padding-top:7px}
 .canvas-material-grid .canvas-material-card footer button{font-size:7px;padding:5px 4px}
 .canvas-material-grid .canvas-material-card footer button:first-child{flex:1}
+
+.page-phone-preview.preview-propertyDetail .detail-canvas-floating-appointment { top:auto;right:41px;bottom:48px;width:auto;min-width:35px;height:17.32px;padding:0 5px;border-radius:9.74px;transform:none; }

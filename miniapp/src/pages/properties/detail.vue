@@ -268,10 +268,10 @@ const detailModuleTitle = (key: string, fallback: string) => {
   return title || fallback;
 };
 const priceText = computed(() =>
-  Number(item.value?.rentMonthly) > 0 ? String(item.value?.rentMonthly) : "待补充",
+  Number(item.value?.rentMonthly) > 0 ? String(item.value?.rentMonthly) : "租金待补",
 );
 const priceUnit = computed(() =>
-  Number(item.value?.rentMonthly) > 0 ? "元/月" : "租金",
+  Number(item.value?.rentMonthly) > 0 ? "元/月" : "",
 );
 const isAdminPreview = computed(
   () => isAdmin.value && item.value?.status !== "available",
@@ -960,7 +960,7 @@ function copyText(fallback: string) { return presentation.value?.copy?.[fallback
     <view v-if="detailModuleEnabled('overview')" class="card overview"
       ><view v-if="isAdminPreview" class="admin-preview-tag">{{ adminPreviewLabel }}</view
       ><view class="overview-top"
-        ><view class="price" :class="{ pending: priceText === '待补充' }">{{ priceText }} <text class="price-unit">{{ priceUnit }}</text></view
+        ><view class="price" :class="{ pending: priceText === '租金待补' }">{{ priceText }} <text v-if="priceUnit" class="price-unit">{{ priceUnit }}</text></view
         ><view v-if="!isAdmin" class="heart" :class="{ active: favorite }" @click="toggle"
           >{{ favorite ? "♥" : "♡"
           }}<small>{{ favorite ? "已关注" : "关注" }}</small></view
@@ -1030,11 +1030,11 @@ function copyText(fallback: string) { return presentation.value?.copy?.[fallback
         class="nearby-item"
         @click="openProperty(property.id)"
         ><view class="nearby-cover"><image v-if="propertyCover(property)" :src="propertyCover(property)" mode="aspectFill" /><text v-else>小皮</text></view
-        ><view class="nearby-content"><strong>{{ property.title || property.community }}</strong><view v-if="nearbyTags(property).length" class="nearby-tags"><text v-for="tag in nearbyTags(property)" :key="tag">{{ tag }}</text></view><view class="nearby-footer"><view class="nearby-price"><text>¥{{ property.rentMonthly }}<text class="nearby-price-unit">/月</text></text></view><small class="nearby-distance">距此 {{ property.distance.toFixed(1) }}km</small></view></view
+        ><view class="nearby-content"><strong>{{ property.title || property.community }}</strong><view v-if="nearbyTags(property).length" class="nearby-tags"><text v-for="tag in nearbyTags(property)" :key="tag">{{ tag }}</text></view><view class="nearby-footer"><view class="nearby-price"><text v-if="Number(property.rentMonthly) > 0">¥{{ property.rentMonthly }}<text class="nearby-price-unit">/月</text></text><text v-else>租金待补</text></view><small class="nearby-distance">距此 {{ property.distance.toFixed(1) }}km</small></view></view
       ></view
       ><view v-if="!nearbyProperties.length" class="nearby-empty"><strong>{{ copyText("附近暂时没有其他可租房源") }}</strong><text>{{ copyText("可以继续查看其他地区的新房源") }}</text><button @click="openAllProperties">查看全部房源</button></view
       ><view v-else class="nearby-more" @click="openAllProperties">查看更多房源 <text>›</text></view></view
-    ><button v-if="!isAdmin" class="floating-appointment" @click="openAppointment"><text>预约</text><small>看房</small></button
+    ><button v-if="!isAdmin" class="floating-appointment" @click="openAppointment"><text>预约看房</text></button
     ><button v-if="!isAdmin" class="floating-share" open-type="share"><image src="/static/icons/share-property.svg" mode="aspectFit" /><text>分享</text></button
     ><view class="bottom-space" /><view v-if="isAdmin" class="admin-detail-bar"
       ><view class="admin-detail-controls"><button class="admin-edit-primary" @click="editProperty">编辑</button><template v-if="adminPrimaryActions.length"><button v-for="(action,index) in adminPrimaryActions" :key="action.status" class="admin-detail-primary" :class="index === 0 ? action.tone : 'secondary'" @click="updateStatusFromPreview(action.status, action.label)"><text>{{ action.label }}</text><small v-if="index === 0">（当前{{ adminCurrentStatusLabel }}）</small></button></template><view v-else class="admin-detail-no-transition">当前{{ adminCurrentStatusLabel }} · {{ item.status === 'draft' ? '完善后即可发布' : '无需变更' }}</view><button v-if="item.status === 'available'" class="admin-inline-share" open-type="share">分享</button><button class="admin-extra-tool delete admin-inline-delete" @click="deletePropertyFromPreview">删除</button></view></view
@@ -1395,7 +1395,10 @@ function copyText(fallback: string) { return presentation.value?.copy?.[fallback
 /* Operator-only doorplate is metadata, not part of the public tag stream. */
 .overview-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:8rpx;margin-top:12rpx}.detail-tag-stack{display:flex;flex-direction:column;align-items:flex-start;gap:8rpx;margin-top:14rpx}.detail-tags-inline{margin-top:0}.detail-tags{display:flex;flex-wrap:wrap;gap:10rpx;margin:0}.detail-tags text{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.admin-detail-doorplate{display:block;box-sizing:border-box;width:max-content;max-width:100%;overflow:hidden;margin-top:13rpx;padding:7rpx 11rpx;border:1rpx solid #d8e2d2;border-radius:9rpx;background:#f3f7ee;color:#40543f;font-size:21rpx;font-weight:700;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
 .detail-tags-classic .detail-tags,.detail-tags-grouped{padding:0;border-radius:0;background:transparent;gap:8rpx}.detail-tags-classic .detail-tags text,.detail-tags-grouped text{background:#fff!important;border:1rpx solid #dce4d5}
-.floating-appointment{position:fixed;z-index:8;top:50%;right:24rpx;display:flex;width:96rpx;height:96rpx;flex-direction:column;align-items:center;justify-content:center;gap:3rpx;margin:0;padding:0;border:0;border-radius:26rpx;transform:translateY(-50%);background:#40543f;box-shadow:0 10rpx 24rpx rgba(38,57,38,.24);color:#fff;line-height:1}.floating-appointment::after{border:0}.floating-appointment text{font-size:25rpx;font-weight:800}.floating-appointment small{font-size:19rpx;line-height:1}.floating-appointment:active{opacity:.8;transform:translateY(-50%) scale(.96)}.appointment-mask{position:fixed;z-index:30;inset:0;display:flex;align-items:flex-end;background:rgba(20,30,22,.46)}.appointment-sheet{box-sizing:border-box;width:100%;padding:30rpx 30rpx calc(30rpx + env(safe-area-inset-bottom));border-radius:30rpx 30rpx 0 0;background:#fffdf9}.appointment-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:26rpx}.appointment-sheet-head view{display:flex;min-width:0;flex-direction:column;gap:8rpx}.appointment-sheet-head strong{color:#2c3b2e;font-size:36rpx;line-height:1.2}.appointment-sheet-head view text{overflow:hidden;color:#7a8378;font-size:23rpx;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}.appointment-sheet-head>text{width:54rpx;height:54rpx;border-radius:50%;background:#f0f1eb;color:#667260;font-size:42rpx;line-height:49rpx;text-align:center}.appointment-field{padding:22rpx 0;border-top:1rpx solid #ecebe5}.appointment-field>text{display:block;margin-bottom:15rpx;color:#697568;font-size:22rpx}.appointment-field input{height:78rpx;padding:0 20rpx;border-radius:14rpx;background:#f4f5ef;color:#2f3d30;font-size:28rpx}.appointment-field strong{color:#334032;font-size:30rpx;font-weight:600}.appointment-times{display:flex;flex-wrap:wrap;gap:8rpx}.appointment-times text{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:64rpx;padding:0 12rpx;border:1rpx solid #dfe5d9;border-radius:10rpx;background:#fff;color:#667260;font-size:22rpx;line-height:1.2;text-align:center}.appointment-times text.active{border-color:#40543f;background:#40543f;color:#fff}.appointment-submit,.appointment-bind button{margin-top:26rpx;border-radius:16rpx;background:#40543f;color:#fff;font-size:28rpx;font-weight:750}.appointment-submit::after,.appointment-bind button::after{border:0}.appointment-bind{display:flex;flex-direction:column;gap:13rpx;padding:16rpx 0}.appointment-bind strong{color:#334032;font-size:30rpx}.appointment-bind text{color:#7b8579;font-size:23rpx;line-height:1.55}.appointment-bind button{width:100%}
+.floating-appointment{position:fixed;z-index:8;right:152rpx;bottom:calc(118rpx + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;height:64rpx;margin:0;padding:0 22rpx;border:0;border-radius:36rpx;background:#40543f;box-shadow:0 8rpx 20rpx rgba(38,57,38,.2);color:#fff;line-height:1}
+.floating-appointment::after{border:0}
+.floating-appointment text{font-size:23rpx;font-weight:750}
+.floating-appointment:active{opacity:.8;transform:scale(.98)}
 .detail-scrolled-header{position:fixed;z-index:24;top:0;right:0;left:0;box-sizing:content-box;height:36px;background:rgba(255,253,249,.98);box-shadow:0 1px 8px rgba(40,52,39,.08);}
 .detail-scrolled-back{position:absolute;bottom:0;left:14px;display:block;width:44px;height:44px;text-align:center;font-size:34px;line-height:44px;color:#40543f;}
 .detail-scrolled-back text{font-size:34px;font-weight:300;line-height:1;}

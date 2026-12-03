@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { sessionAccount } from "../../auth/session";
+import { storeAvatarCropValue, takeAvatarCropValue } from "../../auth/avatar-crop-cache";
 import { onLoad } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
 
 type Source = { path: string; width: number; height: number };
 const SIZE = 600;
+let cropAccount = "";
 const source = ref<Source | null>(null);
 const zoom = ref(100);
 const offsetX = ref(0);
@@ -43,19 +46,19 @@ const touchMove = (event: any) => {
   clamp();
 };
 const finish = () => {
-  if (!source.value || saving.value) return;
+  if (!source.value || saving.value || !cropAccount || sessionAccount() !== cropAccount) return;
   saving.value = true; clamp();
   const context = uni.createCanvasContext("avatar-crop-canvas");
   context.drawImage(source.value.path, -left.value / scale.value, -top.value / scale.value, SIZE / scale.value, SIZE / scale.value, 0, 0, SIZE, SIZE);
   context.draw(false, () => uni.canvasToTempFilePath({ canvasId: "avatar-crop-canvas", destWidth: SIZE, destHeight: SIZE, quality: .92,
-    success: (result) => { uni.setStorageSync("xiaopi-avatar-crop-result", result.tempFilePath); uni.navigateBack(); },
+    success: (result) => { storeAvatarCropValue("xiaopi-avatar-crop-result", cropAccount, result.tempFilePath); uni.navigateBack(); },
     fail: () => { saving.value = false; uni.showToast({ title: "头像处理失败", icon: "none" }); },
   }));
 };
 const cancel = () => uni.navigateBack();
 onLoad(() => {
-  const cached = uni.getStorageSync("xiaopi-avatar-crop-source") as Source;
-  uni.removeStorageSync("xiaopi-avatar-crop-source");
+  cropAccount = sessionAccount();
+  const cached = takeAvatarCropValue<Source>("xiaopi-avatar-crop-source");
   if (!cached?.path || !cached.width || !cached.height) { uni.navigateBack(); return; }
   source.value = cached;
 });

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { storeAvatarCropValue, takeAvatarCropValue } from "../../auth/avatar-crop-cache";
 import { refreshCurrentSession } from "../../auth/refresh-session";
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
-import { clearSession, getSession, saveSession } from '../../auth/session'
+import { clearSession, getSession, saveSession, sessionAccount } from '../../auth/session'
 import { API_ORIGIN, safeUploadUrl, resetReauthentication } from '../../api/client'
 import { getWechatUserProfile, temporaryLogin, testAccessLogin, updateWechatUserProfile, wechatLogin } from '../../api/properties'
 import { usePagePresentation } from '../../utils/presentation'
@@ -33,9 +34,9 @@ onLoad(async (query) => {
   loginReason.value = loginCopy(['favorite', 'favorites'].includes(reason) ? '登录后查看并同步你的关注房源' : reason === 'footprints' ? '登录后查看最近浏览过的房源' : reason === 'area_subscription' ? '登录后预约该片区新房源' : reason === 'requests' ? '登录后查看你的预约与找房记录' : reason === 'expired' ? '登录状态已过期，请重新登录后继续' : '登录后可同步关注、足迹与找房进度')
 })
 onShow(() => {
-  const croppedAvatar = String(uni.getStorageSync('xiaopi-avatar-crop-result') || '')
+  const croppedAvatar = takeAvatarCropValue<string>("xiaopi-avatar-crop-result")
   if (!croppedAvatar) return
-  uni.removeStorageSync('xiaopi-avatar-crop-result')
+
   uploadAvatar(croppedAvatar)
 })
 
@@ -138,16 +139,19 @@ const uploadAvatar = (path: string) => {
   })
 }
 const chooseAvatar = (event: { detail: { avatarUrl?: string } }) => {
+  const account = sessionAccount();
+  if (!account) return;
   const path = event.detail.avatarUrl
   if (!path || isUploadingAvatar.value) return
   uni.getImageInfo({
     src: path,
     success: (image) => {
+      if (sessionAccount() !== account) return;
       if (image.width === image.height) {
         uploadAvatar(path)
         return
       }
-      uni.setStorageSync('xiaopi-avatar-crop-source', { path, width: image.width, height: image.height })
+      storeAvatarCropValue("xiaopi-avatar-crop-source", account, { path, width: image.width, height: image.height })
       uni.navigateTo({ url: '/pages/auth/avatar-crop' })
     },
     fail: () => uni.showToast({ title: '头像读取失败', icon: 'none' }),

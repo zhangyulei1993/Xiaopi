@@ -39,7 +39,7 @@ test('material retry keeps the submitted snapshot and resumes media without crea
   const source = 'let createKey = ""; export ' + page.slice(page.indexOf('const saveMaterial = async'), page.indexOf('\nconst ', page.indexOf('const saveMaterial = async') + 10))
   const calls = [], uploadCalls = [], snapshot = ref(null), draftId = ref(''), saving = ref(false)
   const refs = {
-    saving, draftId, createSnapshot: snapshot, category: ref('小区甲'),
+    saving, draftId, createSnapshot: snapshot, editingMaterial: ref(null), materialTitle: ref(""), materialArea: ref(""), category: ref('小区甲'),
     pendingMedia: ref([{ path: '/image.jpg', type: 'image' }]),
     rentType: ref('整租'), materialLayoutText: ref('2室1厅'), sharedRoomType: ref('主卧'),
     rentMonthly: ref('1000'), materialFloor: ref('2'), materialRoomCount: ref(2),
@@ -66,6 +66,6 @@ test('material retry keeps the submitted snapshot and resumes media without crea
   assert.equal(uploadCalls.length, 1)
   assert.equal(saving.value, false)
   // Incomplete submissions show the original fields but prevent edits until resolved.
-  assert.match(page, /class="material-basic" :class="\{ 'entry-locked': saving \|\| !!createSnapshot \}"/)
-  assert.match(page, /<input :disabled="saving \|\| !!createSnapshot" v-model="rentMonthly"/)
+  assert.match(page, /class="material-basic" :class="\{ 'entry-locked': entryLocked \}"/)
+  assert.match(page, /<input :disabled="entryLocked" v-model="rentMonthly"/)
 })

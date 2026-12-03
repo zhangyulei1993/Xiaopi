@@ -342,7 +342,9 @@ try {
               assert.ok(events.some(event=>event.event==='redirect'&&event.state==='pages/me/index'))
             } else if (edit) {
               assert.ok(reads.some(event=>event.source==='property-crop-cache'&&event.state===true))
-              const selector='.rent-input input'
+              const quickSettings = '.house-layout-summary'
+              cli('automation_element_action','--action','tap','--selector',quickSettings,'--wait-for-selector',quickSettings)
+              const selector='.quick-rental-grid input[placeholder="如：2600"]'
               cli('automation_element_action','--action','input','--selector',selector,'--value','1801','--wait-for-selector',selector)
               const observed=cli('automation_element_action','--action','value','--selector',selector)
               assert.match(JSON.stringify(observed),/1801/)
